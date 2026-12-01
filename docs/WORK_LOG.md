@@ -4413,3 +4413,18 @@
   threshold 0.90) with cross-mode word and table disagreement. It flags both
   confirmed table omissions and the degraded multi-8 London pages, and no
   Storypath page. The self-test covers the word normalization.
+
+## 2026-12-01: Hosted copies of the Unlimited-OCR-2 review campaigns
+
+- Published private claude.ai artifacts of both blinded campaigns for review
+  on other devices: Storypath (`storypath-uocr2-v1`) and London Falling
+  tables (`london-falling-tables-uocr2-v1`). The review data, candidate labels
+  and rating logic are unchanged; the keys were not opened or uploaded.
+- Hosted changes: the source-PDF frame is replaced by 150-DPI page renders
+  (mobile browsers cannot show a PDF in a frame), and the source PDF is not
+  uploaded. Candidates stack below 900 px. Ratings also sync to the
+  artifact's database document `reviews/<campaign digest hex[0:12]>`, which
+  holds the same `scores` object as the export, and export uses the downloads
+  capability.
+- Read the scores back with the artifact database before unblinding; the
+  local `index.html` and its localStorage remain independent.
