@@ -178,9 +178,11 @@ view; detailed research tasks remain in the sections below.
 - [ ] Optional: a fresh blinded hierarchy campaign with the corrected
   `mdaf-v2` Unlimited-OCR-2 packages (new `--random-seed`), if hierarchy
   should decide the hybrid-recipe question.
+- [ ] Run the SGLang throughput check (`colab_unlimited_ocr2_sglang.ipynb`,
+  A100) and compare its outputs with the Transformers outputs. This decides
+  whether a self-hosted GPU route is fast enough to keep.
 - [ ] Only if blinded review justifies it, evaluate a hybrid recipe (page-local
-  text plus multi-page hierarchy/continuations) and measure the authors'
-  SGLang serving path before any throughput or cost decision.
+  text plus multi-page hierarchy/continuations).
 - [x] Before renting a GPU for Unlimited-OCR, run a one-page RAM-only feasibility
   probe on the 32-GiB desktop with pinned community Q8 and Q4 GGUF recipes;
   measure quality, wall time, peak RAM and repetition, and retain the BF16/GGUF

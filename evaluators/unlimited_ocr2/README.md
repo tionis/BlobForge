@@ -71,6 +71,29 @@ uv run --no-project --python 3.12 --with pymupdf==1.27.2.2 --with pillow \
   --out OUT --inputs INPUTS --pair london-page-local:london-multi-8
 ```
 
+## SGLang throughput check
+
+`sglang_bench.py` and `colab_unlimited_ocr2_sglang.ipynb` measure the
+authors' customized SGLang build, the wheel bundled in the pinned model
+revision (SHA-256 `a3f3e2c9…a70d`). They use the README's serving flags, and
+the server falls back to a 32-request batch, then to no CUDA graphs, if it
+cannot start. The pages are the same 16 canary rasters, checked pixel for
+pixel against the Transformers run.
+
+There are five scenarios:
+
+- one warm-up page;
+- the 16 pages page-local, one at a time;
+- the same 16 at once;
+- 64 requests at once (each page four times);
+- each 8-page document in one base-mode request.
+
+Each request's raw output, time to first token, wall time, token counts and
+finish reason are cached for a local quality comparison. SGLang applies the
+page guard and the n-gram processor inside the server, so guard interventions
+are not observed here. A request that does not finish with `stop`, or whose
+`<PAGE>` count is wrong, is flagged.
+
 ## Model code review
 
 All snapshot files are pinned by SHA-256, and the runner refuses unreviewed

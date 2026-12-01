@@ -4444,3 +4444,18 @@
   review text now carries headings, and Vulcan validates all four.
 - Recorded the verdict, with the invalid hierarchy scores marked, in
   `docs/unlimited_ocr2_colab_canary.md`.
+
+## 2026-12-01: Unlimited-OCR-2 SGLang throughput check prepared
+
+- The Transformers path manages about 9.5 tokens per second, slower than
+  Marker on a CPU. Prepared a measurement of the authors' customized SGLang
+  build, the wheel bundled at the pinned revision (SHA-256 verified), using
+  `evaluators/unlimited_ocr2/sglang_bench.py` and
+  `colab_unlimited_ocr2_sglang.ipynb`.
+- The benchmark uses the same 16 rasters (checked against the Transformers
+  run) and runs these scenarios: sequential, 16 concurrent and 64 concurrent
+  page-local requests, plus 8-page base-mode requests. It falls back to
+  lighter server profiles if startup fails, samples GPU memory and
+  utilization, and caches raw outputs for a local quality comparison.
+- Verified locally against a mock streaming server under Python 3.10. Staged
+  the upload under `.blobforge-migration/colab-upload/blobforge-uocr2/`.
