@@ -171,8 +171,13 @@ view; detailed research tasks remain in the sections below.
 - [x] Add a heuristic coverage check (`run_unlimited_ocr2.py coverage`: PDF
   text-layer recall plus cross-mode disagreement). It flags both confirmed
   omissions and no Storypath page; its thresholds are calibrated in-sample.
-- [ ] Human-score both Unlimited-OCR-2 campaigns, then unblind and record the
-  verdict in `docs/unlimited_ocr2_colab_canary.md`.
+- [x] Human-score both Unlimited-OCR-2 campaigns, then unblind and record the
+  verdict in `docs/unlimited_ocr2_colab_canary.md`. Only page 1 of each was
+  rated. Hierarchy scores for Unlimited-OCR-2 are invalid: heading markers
+  were missing from the review text because of a source-map bug, now fixed.
+- [ ] Optional: a fresh blinded hierarchy campaign with the corrected
+  `mdaf-v2` Unlimited-OCR-2 packages (new `--random-seed`), if hierarchy
+  should decide the hybrid-recipe question.
 - [ ] Only if blinded review justifies it, evaluate a hybrid recipe (page-local
   text plus multi-page hierarchy/continuations) and measure the authors'
   SGLang serving path before any throughput or cost decision.

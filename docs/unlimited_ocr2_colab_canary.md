@@ -164,9 +164,10 @@ processed the same eight Storypath pages in 6.9 seconds.
   hierarchy and continuations. It would need its own recipe identity,
   reconciliation rules and blinded review.
 - The local packager, the blinded campaigns and a heuristic coverage check now
-  exist (see below). Human scoring of both campaigns is the next decision
-  gate. Measure an SGLang serving path before making any cost or throughput
-  decision.
+  exist (see below). The one-page blinded results (below) put its tables
+  between Mistral's and Datalab's, but did not measure hierarchy, because of a
+  source-map bug that is now fixed. Measure an SGLang serving path before
+  making any cost or throughput decision.
 
 ## Packaging
 
@@ -214,9 +215,82 @@ parents. Both derivatives pass Vulcan.
 | `reviews/storypath-uocr2-v1` | `blake3:6ae6ab14d619999efe5d918a04ec26efb651bba4df8d9f8adb9e8e79088c0690` | Mistral wiki-v10, Datalab wiki v1, Marker 1, Unlimited-OCR-2 page-local and multi-8 | 1-8 |
 | `reviews/london-falling-tables-uocr2-v1` | `blake3:f1f852b3500993d96170fed11a752e54203d6c74233db27aa6f6427a98ece06a` | Mistral wiki-v10, Datalab wiki v1, Unlimited-OCR-2 page-local and multi-8 | 1-8 |
 
-Labels use a private random seed, and both keys are mode 0600 and unopened.
-The public files contain no engine names. Asset file formats (PNG versus JPEG)
-loosely group candidates; earlier campaigns share this weakness.
+Labels use a private random seed, and both keys were mode 0600 and stayed
+unopened until the score export. The public files contain no engine names.
+Asset file formats (PNG versus JPEG) loosely group candidates; earlier
+campaigns share this weakness.
+
+## Blinded results (2026-12-01)
+
+The reviewer rated page 1 of each campaign on a hosted copy of the review page
+(see `docs/WORK_LOG.md`) and declared both campaigns done. `blobforge
+review-summarize` validated both exports against the keys:
+
+- Storypath: 35 ratings and 15 N/A, 50 of 400 slots.
+- London: 24 ratings and 16 N/A, 40 of 320 slots.
+
+Each result rests on one page, so treat it as directional.
+
+**Invalid hierarchy scores.** The adapter's source-map spans for headings
+started after the `#` marker. Review page text is rebuilt from those spans, so
+all four Unlimited-OCR-2 candidates were shown with no headings at all. Their
+`hierarchy` scores, and probably their `wiki-utility` scores, therefore do not
+measure the model. The packaged Markdown itself was correct. The adapter now
+maps from the marker: repackaging changes only the source maps (`text.md`
+byte-identical), and all four new MDAFs pass Vulcan.
+
+| MDAF | Old identity | Corrected identity (`mdaf-v2/`) |
+| --- | --- | --- |
+| Storypath page-local | `blake3:28a587b1…f0c` | `blake3:5853fb01…96e` |
+| Storypath multi-8 | `blake3:86913498…d35` | `blake3:2fb192ef…f8e` |
+| London page-local | `blake3:78ab199f…de2` | `blake3:a288767a…412` |
+| London multi-8 | `blake3:361ffc66…08e` | `blake3:dd386129…138` |
+
+Storypath page 1 (A = Unlimited-OCR-2 page-local, B = Unlimited-OCR-2
+multi-8, C = Datalab wiki v1, D = Marker 1, E = Mistral wiki-v10):
+
+| Dimension | A | B | C | D | E |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| text, inline formatting, source mapping | 5 | 5 | 5 | 5 | 5 |
+| reading order | 5 | 5 | 4 | 5 | 5 |
+| hierarchy | 1 (invalid) | 4 (invalid) | 5 | 4 | 5 |
+| assets | 5 | 5 | 4 | 4 | 4 |
+| wiki utility | 2 (suspect) | 4 (suspect) | 5 | 4 | 5 |
+
+Lists, tables and references were N/A. The reviewer noted that Datalab bleeds
+image context into the body text, which repeats the earlier finding.
+
+London Falling page 1 (A = Datalab wiki v1, B = Unlimited-OCR-2 page-local,
+C = Mistral wiki-v10, D = Unlimited-OCR-2 multi-8):
+
+| Dimension | A | B | C | D |
+| --- | ---: | ---: | ---: | ---: |
+| text, reading order, source mapping | 5 | 5 | 5 | 5 |
+| tables | 3 | 4 | 5 | 4 |
+| hierarchy | 5 | 4 (invalid) | 1 | 1 (invalid) |
+| wiki utility | 4 | 4 (suspect) | 2 | 2 (suspect) |
+
+Inline formatting, lists, assets and references were N/A.
+
+- **Omission not penalized:** D is the run that silently dropped one of this
+  page's four tables, yet it scored 4 for tables. A blinded review cannot be
+  relied on to catch omissions; the coverage check remains necessary.
+- **Mistral wiki-v10 hierarchy:** it scored 1 on this page. It puts the
+  stat-block NPC headings and `SCENE 4` at the same `##` level. It also misreads
+  "ELWES" as "ELIVES", which the reviewer did not penalize.
+
+**Verdict.**
+
+- Prose transcription is at parity across all five candidates on these pages.
+- On tables, Unlimited-OCR-2 (4 in both modes) sits between Mistral wiki-v10
+  (5) and Datalab wiki (3).
+- Its page crops scored best for assets on Storypath.
+- Its main claimed advantage, document-level hierarchy, was not measured.
+
+The routing decision is unchanged: do not route to it, and do not yet justify
+the hybrid recipe. If hierarchy matters for that decision, run a fresh blinded
+campaign with the `mdaf-v2` packages and a new `--random-seed`. These
+campaigns are unblinded and must not collect more scores.
 
 ## Coverage check
 

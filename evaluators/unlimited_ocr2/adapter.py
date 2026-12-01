@@ -155,6 +155,9 @@ class Builder:
         for element in self.elements:
             if output:
                 output += b"\n\n"
+            # The first piece's span includes the heading marker, so page text
+            # rebuilt from source-map spans (e.g. review bundles) keeps it.
+            start = len(output)
             if element["kind"] == "heading":
                 output += ("#" * element["level"] + " ").encode("utf-8")
             for index, (text, source) in enumerate(element["pieces"]):
@@ -162,7 +165,7 @@ class Builder:
                     previous = element["pieces"][index - 1][0]
                     # A trailing hyphen is kept as printed; only the space is omitted.
                     output += b"" if previous.endswith("-") else b" "
-                start = len(output)
+                    start = len(output)
                 output += text.encode("utf-8")
                 mappings.append({"document": {"start": start, "end": len(output)}, "source": source,
                                  "method": METHOD})

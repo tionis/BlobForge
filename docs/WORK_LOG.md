@@ -4428,3 +4428,19 @@
   capability.
 - Read the scores back with the artifact database before unblinding; the
   local `index.html` and its localStorage remain independent.
+
+## 2026-12-01: Unlimited-OCR-2 campaign results and heading-span fix
+
+- Read the reviewer's ratings from both hosted artifacts' database documents
+  and wrote them as browser-format exports beside the keys
+  (`reviews/*-uocr2-v1.result.json`). `blobforge review-summarize` validated
+  them and wrote `*.summary.json`. Page 1 only: Storypath 35 ratings and
+  15 N/A; London 24 ratings and 16 N/A.
+- Found that the review showed every Unlimited-OCR-2 candidate without
+  headings, although the MDAF Markdown has them. `adapter.py` began heading
+  source-map spans after the `#` marker, and `review._page_text` joins mapped
+  spans only. Fixed the adapter, then repackaged all four runs into
+  `unlimited-ocr2-colab-canary/mdaf-v2/`. `text.md` is byte-identical, page-1
+  review text now carries headings, and Vulcan validates all four.
+- Recorded the verdict, with the invalid hierarchy scores marked, in
+  `docs/unlimited_ocr2_colab_canary.md`.

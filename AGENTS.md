@@ -38,6 +38,16 @@ The virtual environment is located at `.venv/` and should be activated automatic
 
 ## Findings
 
+- **2026-12-01:** A converter adapter's source-map span must cover the whole
+  Markdown block, heading marker included. Review bundles rebuild each page's
+  text from those spans. Unlimited-OCR-2's adapter started heading spans after
+  the `#`, so its blinded candidates were reviewed with no headings and their
+  hierarchy scores are invalid (fixed; the corrected packages are in
+  `mdaf-v2/`). One-page verdict: prose at parity, and tables (4) between
+  Mistral wiki-v10 (5) and Datalab wiki (3). A candidate that dropped a whole
+  table still scored 4 for tables, so blinded review does not replace the
+  coverage check. See `docs/unlimited_ocr2_colab_canary.md`.
+
 - **2026-11-15:** The Unlimited-OCR-2 A100 canary is complete; see
   `docs/unlimited_ocr2_colab_canary.md`.
   - **Format:** v2 emits `<BLOCK>label<LEVELn>[box]<FORK>text`, `<MERGE>` for
