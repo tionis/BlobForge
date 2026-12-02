@@ -175,19 +175,18 @@ view; detailed research tasks remain in the sections below.
   verdict in `docs/unlimited_ocr2_colab_canary.md`. Only page 1 of each was
   rated. Hierarchy scores for Unlimited-OCR-2 are invalid: heading markers
   were missing from the review text because of a source-map bug, now fixed.
-- [ ] Optional: a fresh blinded hierarchy campaign with the corrected
-  `mdaf-v2` Unlimited-OCR-2 packages (new `--random-seed`), if hierarchy
-  should decide the hybrid-recipe question.
 - [x] Run the SGLang throughput check (`colab_unlimited_ocr2_sglang.ipynb`)
   and compare its outputs with the Transformers outputs. On an L4, page-local
   ran at about 2,000 pages per hour with text close to Transformers. The
   8-page base mode looped on London Falling. See
   `docs/unlimited_ocr2_colab_canary.md`.
-- [ ] Only if a self-hosted GPU route is wanted: rerun base mode with the
-  processor's periodic-repeat stop (`rep_*` parameters) and measure on an
-  A100. Until then, use page-local mode only.
-- [ ] Only if blinded review justifies it, evaluate a hybrid recipe (page-local
-  text plus multi-page hierarchy/continuations).
+- [x] Shelved on 2026-12-02: Unlimited-OCR-2 is not worth building now, not
+  even as a Colab-credit backlog worker. Its quality is close to Mistral but
+  not better; a worker would need a recipe, a live runner, coverage and loop
+  gates, and a Colab notebook; and sessions are manual. Reopen only for
+  private or self-hosted processing, or if Mistral's quota becomes the
+  bottleneck. The deferred steps are listed under Decision in
+  `docs/unlimited_ocr2_colab_canary.md`.
 - [x] Before renting a GPU for Unlimited-OCR, run a one-page RAM-only feasibility
   probe on the 32-GiB desktop with pinned community Q8 and Q4 GGUF recipes;
   measure quality, wall time, peak RAM and repetition, and retain the BF16/GGUF

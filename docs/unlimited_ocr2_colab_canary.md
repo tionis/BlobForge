@@ -212,6 +212,26 @@ kernels FlashInfer compiles on first use could not find `ninja`.
 
 ## Decision
 
+**Status (2026-12-02): shelved.** The owner decided it is not worth pursuing
+now. Colab credits could pay for page-local runs, roughly 5 L4-hours for the
+priority corpus. However:
+
+- quality is close to Mistral but not better;
+- a Colab worker is a moderate build (recipe, live runner, coverage and loop
+  gates, notebook);
+- Colab sessions are manual.
+
+Deferred, in order, if it is reopened (for example, for private processing or
+because Mistral's quota becomes the bottleneck):
+
+1. Run a page-local quality check on whole books Mistral has already
+   converted.
+2. Run a fresh blinded hierarchy campaign with the `mdaf-v2` packages.
+3. Rerun base mode with the periodic-repeat stop, on an A100.
+4. Only then consider a hybrid recipe and a Colab worker.
+
+The original assessment follows.
+
 - Keep Unlimited-OCR-2 in the matrix as a grounded, self-hostable challenger.
   Do not route jobs to it.
 - Its strengths are document-consistent heading levels and cross-page

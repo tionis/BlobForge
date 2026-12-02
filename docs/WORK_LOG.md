@@ -4500,3 +4500,14 @@
     finishing normally.
 - Added `empty-page` and `repetition-loop` flags to the benchmark. Recorded
   the results in the canary document, `AGENTS.md` and `TODO.md`.
+
+## 2026-12-02: Unlimited-OCR-2 shelved
+
+- After weighing Colab-credit use, the owner decided Unlimited-OCR-2 is not
+  worth pursuing now. Colab credits could cover page-local runs (about 5
+  L4-hours for the priority corpus). Against that: quality is close to
+  Mistral but not better, the worker would be a moderate build, and Colab
+  sessions are manual.
+- Recorded the status and the ordered steps for reopening it in the canary
+  document. Closed the conditional TODOs into a single shelved entry. The
+  evaluator, notebooks and evidence stay in place for reuse.
