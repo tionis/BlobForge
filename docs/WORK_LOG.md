@@ -4609,3 +4609,30 @@
   The worker now runs, sends `suspended`/`run_window` heartbeats with the
   host's CET clock, and holds no job until 20:00.
 
+
+## 2026-12-02 — First overnight Marker run failed; fixes
+
+- Gandalf CI did run for `0efe6683` and `834050e1` (both green); the earlier
+  "did not run" observation was premature.
+- At 20:00 `enterprise-marker` started claiming and failed all 428 assigned
+  jobs by 20:39, about one every five seconds, each with
+  `OSError: [Errno 30] Read-only file system: '/app/.cache'`: Surya's model
+  cache defaults to platformdirs' user cache, which resolved inside the
+  read-only image. Marker would also have failed fetching its font into its
+  package directory. No job reached conversion; nothing was published.
+- The worker logged nothing to the journal, so the failure was visible only
+  in the coordinator's job errors.
+- Fixes:
+  - `35fc574`: coordinator availability reports `suspended` for run-window and
+    failure pauses instead of `accepting`.
+  - `f85432d`: recipe worker logs registration, claims, completions and
+    failures, and pauses claiming after three consecutive failures (15
+    minutes, doubling, capped at 4 hours), reported as suspended.
+  - `1c7b31f`: worker image sets `XDG_CACHE_HOME=/var/cache/blobforge`, fetches
+    the font at build time and fails the build if either path leaves the
+    volume.
+- Verified on Enterprise: the current image with `XDG_CACHE_HOME` and
+  `FONT_PATH` overrides, read-only root, UID 10001, all capabilities dropped,
+  converted `assets/lorem.pdf` to `blake3:a602cb24…`, identical to the local
+  run. Models (3.3 GiB) are now cached in `/var/cache/blobforge-marker`.
+- Full suite: 432 passed.

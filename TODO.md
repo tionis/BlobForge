@@ -427,12 +427,17 @@ view; detailed research tasks remain in the sections below.
   generation/validation. Done 2026-12-02: the `:worker` image runs
   `recipe-worker --provider marker`; the legacy worker, S3 client, janitor,
   Bunny coordinator and their CLI commands are deleted.
-- [ ] Confirm the first overnight Marker job on Enterprise. Gandalf
-  `0efe6683`/`834050e1` deploy worker `enterprise-marker` (image
-  `5a9a2b6-worker`, 20:00-08:00 with abort); it registered and is suspended.
-- [ ] Show a run-window-suspended worker as suspended in coordinator
-  availability: it currently reports "accepting" although its heartbeat
-  metrics carry `stage: suspended`.
+- [ ] Confirm the first overnight Marker job on Enterprise. The first night
+  (2026-12-02) failed all 428 assigned jobs in about 40 minutes: the
+  read-only image could not write Surya's model cache or Marker's font
+  (fixed in `1c7b31f`, with a consecutive-failure pause in `f85432d`).
+  Repin Gandalf to the rebuilt worker and coordinator images, requeue the
+  428 failed jobs with retries reset, then check that a job completes with a
+  valid MDAF, peak memory stays near 14 GiB, and an 08:00 abort returns its
+  job to the queue without a retry.
+- [x] Show a run-window-suspended worker as suspended in coordinator
+  availability. Done 2026-12-02 (`35fc574`); it also covers the
+  consecutive-failure pause. Live once the coordinator is redeployed.
 - [ ] Coordinator names such as `blobforge.tionis.net` resolve only to overlay
   IPv6: any containerized worker needs an IPv6-enabled Podman network.
 - [x] Make `blobforge hydrate` and `preview` MDAF-native: validate `mdaf/v1`, read `text.md`,

@@ -38,6 +38,16 @@ The virtual environment is located at `.venv/` and should be activated automatic
 
 ## Findings
 
+- **2026-12-02:** The first unattended Marker night failed all 428
+  assigned jobs in 40 minutes on `EROFS`: the worker image's read-only root
+  had no writable model cache. Earlier end-to-end runs used a writable home,
+  so they could not catch it. Test a worker image as it is deployed
+  (read-only root, UID 10001, dropped capabilities, the real cache volume)
+  before giving it a queue. A host fault fails every job identically within
+  seconds, so the recipe worker now pauses after three consecutive failures.
+  Failed jobs are not reclaimed automatically; requeue them with retries
+  reset once the host is fixed.
+
 - **2026-12-02:** The legacy worker, S3 client, janitor, Bunny coordinator
   (`bunny/`) and S3 configuration are deleted. Every conversion now runs
   through `recipe-worker` and publishes MDAF; `:worker` runs the Marker 1 +
