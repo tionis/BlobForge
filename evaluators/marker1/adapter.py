@@ -5,17 +5,31 @@ from __future__ import annotations
 import json
 import re
 import sys
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
-from blobforge.enrichment.align import (
+REPOSITORY = Path(__file__).resolve().parents[2]
+if str(REPOSITORY) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY))
+
+from blobforge.enrichment.align import (  # noqa: E402
     align_markdown_to_pdf,
     validate_alignment_publication,
 )
-from blobforge.enrichment.pdf import extract_pdf_evidence
+from blobforge.enrichment.pdf import extract_pdf_evidence  # noqa: E402
 from marker.converters.pdf import PdfConverter
 from marker.models import create_model_dict
 from marker.output import text_from_rendered
+
+
+def _blobforge_version() -> str:
+    """BlobForge is imported from the checkout, not installed in this venv."""
+    try:
+        return version("blobforge")
+    except PackageNotFoundError:
+        text = (REPOSITORY / "pyproject.toml").read_text(encoding="utf-8")
+        return re.search(r'(?m)^version\s*=\s*"([^"]+)"', text).group(1)
+
 
 CONTRACT = "dev.tionis.blobforge.converter-bundle/v1"
 SEPARATOR = "<!-- blobforge-marker-page -->"
@@ -184,7 +198,7 @@ def main() -> int:
         "tool": {"name": "marker-pdf", "version": version("marker-pdf")},
         "additional_tools": [
             {"name": "pdftotext", "version": evidence.extractor_version},
-            {"name": "blobforge", "version": version("blobforge")},
+            {"name": "blobforge", "version": _blobforge_version()},
         ],
         "models": [
             {

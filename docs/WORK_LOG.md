@@ -4533,3 +4533,22 @@
   enrichment and Mistral normalization spans all start at line starts.
 - Tests: four rejected prefixes plus an accepted continuation case; the full
   suite passes (504).
+
+## 2026-12-02: Marker 1 + enrichment recipe made runnable
+
+- The coordinator assigns the 431 raw legacy jobs to the Marker 1.10.2 +
+  `pdf-enrichment/v1` composite, but its adapter could never run through its
+  declared command:
+  - `blobforge` was not importable in the adapter's own venv (the script's
+    directory, not the checkout, is on `sys.path`);
+  - provenance asked for the installed `blobforge` package version, which
+    that venv does not have.
+- Fixed both like the Mistral adapter: put the checkout on `sys.path` and
+  read the version from `pyproject.toml` when the package is not installed.
+- `recipe-worker --provider marker` now runs this recipe; it needs no API
+  key, rights flag or spend caps.
+- Verified: `assets/lorem.pdf` converts end to end on the host and in a
+  test image to the same MDAF (`blake3:a602cb24…`, 10 members, 15 mappings,
+  13 of them from enrichment alignment); BlobForge and Vulcan validation pass.
+- The live coordinator lists only the two hosted workers, so no legacy
+  `blobforge worker` is running and nothing currently processes these jobs.
