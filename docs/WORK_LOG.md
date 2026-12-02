@@ -4482,3 +4482,21 @@
 - Notebook fixes: it asserts a BF16 GPU in its first cell, installs NVIDIA's
   `cuda-toolkit-13-0` and exports `CUDA_HOME`.
 - Tested the preflight with stand-in tools and re-ran the mock-server test.
+
+## 2026-12-02: SGLang throughput results
+
+- The second Colab run (L4, README profile, run `20261202T132640Z`)
+  completed all 99 requests:
+  - one at a time: 4.5 pages per minute;
+  - 16 at once: 17.0 pages per minute;
+  - 64 at once: 33.7 pages per minute;
+  - 8-page base mode: 2.0 pages per minute.
+- Added `sglang_compare.py` and wrote `comparison.json`:
+  - page-local text closely matches Transformers (11 of 16 identical one at
+    a time, minimum word similarity 0.994);
+  - SGLang kept the London page 7 table that Transformers dropped;
+  - 7 of 16 pages were stable across concurrency levels;
+  - London base mode looped (47,255 tokens, two empty pages) while
+    finishing normally.
+- Added `empty-page` and `repetition-loop` flags to the benchmark. Recorded
+  the results in the canary document, `AGENTS.md` and `TODO.md`.

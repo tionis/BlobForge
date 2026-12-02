@@ -102,6 +102,12 @@ CUDA 13.0 toolkit and sets `CUDA_HOME`. The script tries a lighter server
 setting only after an out-of-memory failure. It stops waiting as soon as the
 server log reports a failed start.
 
+`sglang_compare.py --run RUN --out CANARY_OUT` compares a benchmark run with
+the cached Transformers outputs. It reports text identity with boxes blanked,
+word similarity, block and table counts, and stability across concurrency
+levels. It also reports the `empty-page` and `repetition-loop` flags, which
+the benchmark now records per request.
+
 ## Model code review
 
 All snapshot files are pinned by SHA-256, and the runner refuses unreviewed

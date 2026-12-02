@@ -147,6 +147,69 @@ seconds. These numbers measure only this runtime. They are not a serving
 estimate; any throughput claim needs the authors' SGLang path. Mistral
 processed the same eight Storypath pages in 6.9 seconds.
 
+## SGLang throughput (2026-12-02)
+
+`evaluators/unlimited_ocr2/sglang_bench.py` ran the authors' customized
+SGLang build on a Colab **L4** (24 GB, sm89) with the README's serving flags.
+Inputs were the same 16 rasters, checked pixel for pixel against the
+Transformers run:
+
+- **Runtime:** wheel `sglang-0.5.20.dev10+g8d62f5fb9c` (SHA-256 verified),
+  torch 2.13.0+cu130, `nvcc` 13.0.
+- **Startup:** the server was ready after 168 seconds, including CUDA-graph
+  capture.
+- **Evidence:** `unlimited-ocr2-colab-canary/sglang/sglang/20261202T132640Z/`.
+
+The first attempt failed (see `docs/WORK_LOG.md`): it ran on a T4, and the
+kernels FlashInfer compiles on first use could not find `ninja`.
+
+| Scenario | Pages per minute | Median request | Output tokens per second | Peak VRAM |
+| --- | ---: | ---: | ---: | ---: |
+| page-local, 1 at a time | 4.5 | 13.9 s | 109 | 16.3 GiB |
+| page-local, 16 at once | 17.0 | 42.9 s | 410 | 16.3 GiB |
+| page-local, 64 at once | 33.7 | 86.6 s | 814 | 16.3 GiB |
+| 8-page base mode, 1 at a time | 2.0 | 239 s | 114 | 17.0 GiB |
+
+**Throughput.**
+
+- Single-stream decode is about 11× the Transformers path (109 versus 9.5
+  tokens per second), on a cheaper GPU.
+- Batched page-local work reaches about 2,000 pages per hour on one L4, at
+  about 1,450 output tokens per page. That would put the 9,465-page priority
+  corpus at roughly 4.7 L4-hours. This is an extrapolation from 16 pages.
+- An A100 was not measured.
+- Mistral remains faster per page and needs no GPU.
+
+**Quality versus Transformers** (`sglang_compare.py`, report in
+`comparison.json`).
+
+- **Page-local agrees closely.** One at a time:
+  - 11 of 16 pages are text-identical with box coordinates blanked;
+  - total words match (9,969);
+  - the minimum word similarity is 0.994;
+  - no request in any scenario lost a table.
+- **SGLang kept a table Transformers dropped.** On London page 7, SGLang kept
+  the SR5 Ork table that the Transformers run silently omitted, in every
+  scenario. That omission was therefore numerical noise, not a property of
+  the page.
+- **Batching changes the output.** Only 7 of 16 pages gave the same text at
+  every concurrency level. The differences are a few words, and once a table
+  was split in two. Gate any repeatability test on text, at a fixed batch
+  configuration.
+- **Base mode looped on London.** The 8-page request produced 47,255 tokens:
+  - page 3 repeats `Skills (Dice Pools)` table rows until the 20,000-token
+    page guard forces a break;
+  - page 5 repeats one header block 1,247 times;
+  - pages 4 and 6 are empty.
+
+  The request still finished with `stop` and exactly 8 `<PAGE>` markers. On
+  this document Transformers made 15 n-gram interventions and did not loop.
+  SGLang's processor blocks token-ID n-grams, and its own documentation says
+  blocking "can only shift [a periodic tail's] phase". The opt-in
+  periodic-repeat stop (`rep_*` parameters) was not set, as in the README. The
+  benchmark now flags `empty-page` and `repetition-loop`, and both fire on
+  this request. Storypath's 8-page request did not loop (similarity 0.999).
+
 ## Decision
 
 - Keep Unlimited-OCR-2 in the matrix as a grounded, self-hostable challenger.
@@ -166,8 +229,13 @@ processed the same eight Storypath pages in 6.9 seconds.
 - The local packager, the blinded campaigns and a heuristic coverage check now
   exist (see below). The one-page blinded results (below) put its tables
   between Mistral's and Datalab's, but did not measure hierarchy, because of a
-  source-map bug that is now fixed. Measure an SGLang serving path before
-  making any cost or throughput decision.
+  source-map bug that is now fixed.
+- The SGLang measurement (above) removes the throughput blocker for
+  page-local mode: about 2,000 pages per hour on one L4. Base multi-page mode
+  remains unsafe without the periodic-repeat stop and output checks. A
+  self-hosted route is therefore technically viable, but only as page-local
+  text with coverage and loop checks. Its quality case over Mistral is
+  unproven.
 
 ## Packaging
 

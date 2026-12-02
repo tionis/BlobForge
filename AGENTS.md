@@ -38,6 +38,21 @@ The virtual environment is located at `.venv/` and should be activated automatic
 
 ## Findings
 
+- **2026-12-02:** Unlimited-OCR-2 on the authors' SGLang build (Colab L4)
+  decodes about 11× faster than Transformers (109 tokens per second single
+  stream). Batched page-local work reaches about 2,000 pages per hour, and
+  its text stays close to the Transformers output. Three caveats:
+  - Batching changes outputs slightly: 7 of 16 pages were stable across
+    concurrency levels.
+  - Base multi-page mode looped on London Falling while finishing with
+    `stop` and the right `<PAGE>` count. The README request omits the
+    processor's opt-in periodic-repeat stop.
+  - Check outputs for empty pages and repetition, never page count alone.
+
+  FlashInfer compiles kernels on first use, so its server needs `ninja` and
+  a CUDA 13 `nvcc` on `PATH`; `python -I` does not activate the venv. Colab
+  may assign a T4 (no BF16), so assert the GPU first.
+
 - **2026-12-01:** A converter adapter's source-map span must cover the whole
   Markdown block, heading marker included. Review bundles rebuild each page's
   text from those spans. Unlimited-OCR-2's adapter started heading spans after

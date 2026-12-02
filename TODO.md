@@ -178,9 +178,14 @@ view; detailed research tasks remain in the sections below.
 - [ ] Optional: a fresh blinded hierarchy campaign with the corrected
   `mdaf-v2` Unlimited-OCR-2 packages (new `--random-seed`), if hierarchy
   should decide the hybrid-recipe question.
-- [ ] Run the SGLang throughput check (`colab_unlimited_ocr2_sglang.ipynb`,
-  A100) and compare its outputs with the Transformers outputs. This decides
-  whether a self-hosted GPU route is fast enough to keep.
+- [x] Run the SGLang throughput check (`colab_unlimited_ocr2_sglang.ipynb`)
+  and compare its outputs with the Transformers outputs. On an L4, page-local
+  ran at about 2,000 pages per hour with text close to Transformers. The
+  8-page base mode looped on London Falling. See
+  `docs/unlimited_ocr2_colab_canary.md`.
+- [ ] Only if a self-hosted GPU route is wanted: rerun base mode with the
+  processor's periodic-repeat stop (`rep_*` parameters) and measure on an
+  A100. Until then, use page-local mode only.
 - [ ] Only if blinded review justifies it, evaluate a hybrid recipe (page-local
   text plus multi-page hierarchy/continuations).
 - [x] Before renting a GPU for Unlimited-OCR, run a one-page RAM-only feasibility

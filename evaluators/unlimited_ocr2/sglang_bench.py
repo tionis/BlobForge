@@ -218,6 +218,29 @@ def encode_image(path: str) -> dict[str, Any]:
     return {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{data}"}}
 
 
+LOOP_SPAN_WORDS = 12
+LOOP_REPEATS = 20
+
+
+def output_flags(text: str, pages: int) -> list[str]:
+    """Failures a normal finish and a correct page count can hide.
+
+    The page guard forces a break after 20,000 tokens, so a looping page is
+    followed by a correct number of <PAGE> markers and often an empty page.
+    """
+    import collections
+
+    flags = []
+    segments = text.split(r.PAGE_TOKEN)[1:] if pages > 1 else [text]
+    if any(not segment.strip() for segment in segments):
+        flags.append("empty-page")
+    words = text.split()
+    spans = collections.Counter(tuple(words[i:i + LOOP_SPAN_WORDS]) for i in range(len(words) - LOOP_SPAN_WORDS))
+    if spans and max(spans.values()) >= LOOP_REPEATS:
+        flags.append("repetition-loop")
+    return flags
+
+
 def request_payload(images: list[str], crop_mode: bool, processor: str) -> dict[str, Any]:
     gen = r.GENERATION
     window = gen["ngram_window_multi"] if len(images) > 1 else gen["ngram_window_single"]
@@ -285,7 +308,8 @@ def send(job: dict[str, Any], processor: str, raw_dir: Path) -> dict[str, Any]:
         "page_markers": page_marks, "chars": len(text),
         "flags": [f for f, bad in [("error", error is not None), ("not-stopped", finish not in (None, "stop")),
                                    ("empty", not text.strip()),
-                                   ("page-marker-mismatch", pages > 1 and page_marks != pages)] if bad],
+                                   ("page-marker-mismatch", pages > 1 and page_marks != pages)] if bad]
+        + output_flags(text, pages),
     }
 
 
