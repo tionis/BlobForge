@@ -412,3 +412,20 @@ The ignored evidence tree is
 - `summary.json`, `retained-page-comparison.json` and `score_retained_page.py`;
 - the parser-1 backup;
 - `coverage.json` and `mdaf/` (the four packaged artifacts).
+- `mdaf-v2/`: the same four runs repackaged with corrected heading spans.
+- `sglang/sglang/<run>/`, the SGLang benchmark runs:
+  - `20261202T004658Z` and `20261202T014256Z` failed (T4, missing `ninja`);
+  - `20261202T132640Z` is the L4 measurement, with `comparison.json`.
+
+  The surrounding `sglang/` directory also holds an accidental copy of the
+  whole Drive work folder (`inputs/`, `out/`, `evaluator/`, the notebooks);
+  it duplicates the evidence above.
+- Review results beside the campaigns in `evaluations/reviews/`:
+  `*-uocr2-v1.result.json` (rebuilt from the hosted pages' database) and
+  `*.summary.json`.
+
+The private hosted review pages used for scoring are
+`https://claude.ai/artifact/HPPi5cdXweXhVg87ozsKLk` (Storypath) and
+`https://claude.ai/artifact/RjUrBKFoxSgLWcjBHXnAfs` (London Falling). Each
+stores its ratings in database document `reviews/<campaign digest hex
+[0:12]>`. Both campaigns are unblinded, so they must not collect more scores.

@@ -218,7 +218,14 @@ view; detailed research tasks remain in the sections below.
   structured recipe, preserving its lossless document representation rather
   than only Markdown.
 - [ ] Keep MinerU as a conditional challenger when first-round results identify
-  a material gap; do not expand the matrix without an explicit reason.
+  a material gap; do not expand the matrix without an explicit reason. Identified gap (2026-12-02): no local or private recipe extracts usable
+  tables; Marker 1 and Docling both scored unusable on London Falling.
+  Evaluate MinerU, and possibly a blinded Marker 2 run, only if table-heavy
+  books must avoid hosted processing.
+- [ ] Check Mistral wiki-v10 heading levels on stat-block-heavy pages. On
+  London Falling page 1 it puts NPC stat-block headings at the same level as
+  `SCENE 4` (blinded hierarchy score 1). Treat this as a normalization fix,
+  not a runtime change.
 - [ ] Require every recipe to produce a shared-builder MDAF that passes both
   BlobForge and independent Vulcan validation/import.
 

@@ -4511,3 +4511,13 @@
 - Recorded the status and the ordered steps for reopening it in the canary
   document. Closed the conditional TODOs into a single shelved entry. The
   evaluator, notebooks and evidence stay in place for reuse.
+
+## 2026-12-02: Session close-out
+
+- Recorded the hosted review page links, `mdaf-v2/`, the SGLang run
+  directories and the review result files in the canary document's evidence
+  section.
+- Added two TODOs: the identified local-table gap (which makes MinerU a
+  candidate only for books that must avoid hosted processing), and a check of
+  Mistral wiki-v10 heading levels on stat-block pages.
+- Conclusion: no further runtime evaluation is planned now.
