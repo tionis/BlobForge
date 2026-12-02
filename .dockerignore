@@ -17,6 +17,8 @@ evaluators/*
 !evaluators/mistral/**
 !evaluators/datalab/
 !evaluators/datalab/**
+!evaluators/marker1/
+!evaluators/marker1/**
 references
 assets
 tests

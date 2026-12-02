@@ -1,20 +1,22 @@
 # Linux Worker Setup
 
-BlobForge publishes CPU and CUDA worker containers to
-`ghcr.io/tionis/blobforge`. A Linux
-worker therefore does not need a repository clone, Python environment, S3
-credentials, or a local source checkout. It needs:
+BlobForge publishes a local conversion worker image at
+`ghcr.io/tionis/blobforge:worker` (amd64 and arm64, CPU only). It runs
+`blobforge recipe-worker --provider marker`, the exact-recipe worker for the
+Marker 1.10.2 + `pdf-enrichment/v1` composite recipe, and publishes validated
+MDAF artifacts. The coordinator assigns that recipe explicitly; the worker
+never claims unassigned jobs.
+
+A Linux worker needs no repository clone, Python environment or object-store
+credentials. It needs:
 
 - Podman or Docker.
 - A systemd user session for the managed-service installer.
-- One worker enrollment token created in the BlobForge management console.
-- Outbound HTTPS access to the coordinator, object store, container registry,
-  and model registry on the first conversion.
+- One worker token (`bfw_…`) created in the BlobForge management console.
+- Outbound HTTPS access to the coordinator, the container registry, and the
+  Marker model host on the first conversion.
 
 ## Managed user service
-
-Create a worker in the management console. The one-time credential panel shows
-the installation command. The equivalent manual flow is:
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/tionis/BlobForge/main/scripts/install-linux-worker.sh
@@ -27,20 +29,17 @@ chmod +x install-linux-worker.sh
 The installer:
 
 1. Selects Podman first, then Docker.
-2. Pulls the multi-architecture CPU image at
-   `ghcr.io/tionis/blobforge:worker`.
-3. Stores the coordinator URL and token in
-   `~/.config/blobforge/worker.env` with mode `0600`.
-4. Persists downloaded Marker/Hugging Face/Torch data under
+2. Pulls `ghcr.io/tionis/blobforge:worker` (override with `--image`; pin a
+   SHA tag to avoid following a moving tag).
+3. Stores the coordinator URL and token in `~/.config/blobforge/worker.env`
+   with mode `0600`.
+4. Persists downloaded Marker, Hugging Face and Torch data under
    `~/.cache/blobforge`.
 5. Installs and starts `blobforge-worker.service` in the systemd user manager.
 
-The worker token is bound to this enrollment. Do not reuse the same token on a
-second computer.
+The token is bound to this worker. Do not reuse it on a second computer.
 
-### Scheduling and isolation
-
-Pass worker runtime options through the installer:
+### Run windows
 
 ```bash
 ./install-linux-worker.sh \
@@ -50,15 +49,18 @@ Pass worker runtime options through the installer:
   --abort-outside-window
 ```
 
-`--abort-outside-window` automatically enables isolated conversion. Use
-`--isolate-conversion` separately when native conversion crash containment is
-wanted without a run window.
+- `--run-window HH:MM-HH:MM` limits claiming new jobs to a local-time window.
+  Windows may cross midnight; `recipe-worker` also accepts several windows,
+  repeated or comma-separated. Outside a window the worker idles and reports
+  `suspended` (reason `run_window`) in its heartbeat.
+- Without `--abort-outside-window`, a job running when the window closes
+  finishes. With it, the worker cancels the adapter process group and releases
+  the lease (reason `run window closed`), which does not consume a retry.
 
-For an NVIDIA host whose container runtime is already configured, add `--gpu`.
-The installer selects the amd64-only `ghcr.io/tionis/blobforge:worker-cuda`
-image. Docker receives `--gpus=all`; Podman receives
-`--device=nvidia.com/gpu=all`. GPU runtime installation remains a host concern.
-Use `--image` only to override the automatically selected CPU or CUDA image.
+Every conversion already runs in its own adapter process, so a native Marker
+crash fails only that job. The legacy `--isolate-conversion` and `--gpu`
+options no longer exist: the Marker adapter's lock pins CPU torch, and the
+fleet's only GPU (a Pascal GTX 1070) is unsupported by current CUDA builds.
 
 ### Service operations
 
@@ -69,29 +71,16 @@ systemctl --user restart blobforge-worker
 systemctl --user stop blobforge-worker
 ```
 
-User services normally stop when the user has no login session. To keep a
-dedicated worker account running across logout and reboot, an administrator can
-enable lingering once:
+User services stop when the user has no login session. To keep a dedicated
+worker account running across logout and reboot:
 
 ```bash
 sudo loginctl enable-linger "$USER"
 ```
 
-To upgrade, rerun the installer or pull the image and restart the service:
-
-```bash
-podman pull ghcr.io/tionis/blobforge:worker
-systemctl --user restart blobforge-worker
-```
-
-Use `docker pull` instead on Docker hosts. CUDA workers should pull
-`ghcr.io/tionis/blobforge:worker-cuda`. Pin `--image` to a SHA tag when a worker
-should not follow a moving tag automatically.
+To upgrade, rerun the installer, or pull the image and restart the service.
 
 ## Manual container run
-
-On Linux systems without a systemd user manager, create a private environment
-file and run the same image under the host's preferred supervisor:
 
 ```bash
 install -d -m 700 ~/.config/blobforge ~/.cache/blobforge
@@ -104,20 +93,20 @@ chmod 600 ~/.config/blobforge/worker.env
 podman run --rm --name blobforge-worker \
   --env-file ~/.config/blobforge/worker.env \
   -v ~/.cache/blobforge:/var/cache/blobforge \
-  ghcr.io/tionis/blobforge:worker worker
+  ghcr.io/tionis/blobforge:worker \
+  recipe-worker --provider marker --run-window 22:00-06:00
 ```
 
-## Native uv installation
+## From a checkout
 
-Containers are the supported distribution boundary because Marker, Torch, OCR,
-and native libraries vary by Linux distribution. A native install is still
-available when the host environment is intentionally managed:
+The container is the supported distribution boundary. From a repository
+checkout, sync the adapter environment once and run the same command:
 
 ```bash
-uv tool install "blobforge[convert,metrics] @ git+https://github.com/tionis/BlobForge.git"
-blobforge worker --coordinator-url https://blobforge.example --token bfw_REPLACE_ME
+uv sync --project evaluators/marker1
+uv run blobforge recipe-worker --provider marker \
+  --coordinator-url https://blobforge.example --token bfw_REPLACE_ME
 ```
 
-Install Ghostscript, Tesseract OCR, OpenGL/GLib, and the desired CUDA stack with
-the distribution's package manager first. The container path avoids that host
-dependency setup.
+Enrichment requires Poppler `pdftotext` 25.03.0 exactly (Debian 13's
+version); the adapter fails closed on any other version.

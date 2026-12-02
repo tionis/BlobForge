@@ -4552,3 +4552,18 @@
   13 of them from enrichment alignment); BlobForge and Vulcan validation pass.
 - The live coordinator lists only the two hosted workers, so no legacy
   `blobforge worker` is running and nothing currently processes these jobs.
+
+## 2026-12-02: Worker image runs the recipe worker; run windows ported
+
+- `Containerfile` (`:worker`) now builds the Marker 1 adapter's own locked
+  environment plus Poppler 25.03.0 and runs `recipe-worker --provider
+  marker`. The build fails unless the adapter imports in isolation and
+  `pdftotext` is 25.03.0. A local build converted `assets/lorem.pdf` to the
+  same MDAF identity as the host run. The `:worker-cuda` image is dropped
+  (CPU-locked adapter; nothing deploys it).
+- `recipe-worker` gained `--run-window` and `--abort-outside-window` (new
+  `blobforge/worker_schedule.py`, ported from the legacy worker). Aborting
+  cancels the adapter and releases the lease without consuming a retry.
+- The Linux installer and `docs/linux_worker_setup.md` now use the recipe
+  worker; `--gpu` and `--isolate-conversion` are removed.
+- Full suite: 514 passed.

@@ -6,19 +6,15 @@ coordinator_url=""
 worker_token=""
 run_window=""
 abort_outside_window=0
-isolate_conversion=0
-gpu=0
 
 usage() {
   cat <<'EOF'
 Usage: install-linux-worker.sh --coordinator-url URL --token bfw_TOKEN [options]
 
 Options:
-  --image IMAGE                 Override the CPU or CUDA image selected by the installer
+  --image IMAGE                 Override the worker image (default ghcr.io/tionis/blobforge:worker)
   --run-window HH:MM-HH:MM     Restrict conversion work to a local-time window
-  --abort-outside-window       Abort and requeue conversion when the window closes
-  --isolate-conversion         Isolate marker conversion in a child process
-  --gpu                        Pass the host NVIDIA GPU through to the container
+  --abort-outside-window       Cancel the running job and release it when the window closes
   -h, --help                   Show this help
 EOF
 }
@@ -30,8 +26,6 @@ while (($#)); do
     --image) image=${2-}; shift 2 ;;
     --run-window) run_window=${2-}; shift 2 ;;
     --abort-outside-window) abort_outside_window=1; shift ;;
-    --isolate-conversion) isolate_conversion=1; shift ;;
-    --gpu) gpu=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) printf 'Unknown option: %s\n' "$1" >&2; usage >&2; exit 2 ;;
   esac
@@ -55,11 +49,7 @@ if [[ $abort_outside_window == 1 && -z $run_window ]]; then
 fi
 
 if [[ -z $image ]]; then
-  if [[ $gpu == 1 ]]; then
-    image="ghcr.io/tionis/blobforge:worker-cuda"
-  else
-    image="ghcr.io/tionis/blobforge:worker"
-  fi
+  image="ghcr.io/tionis/blobforge:worker"
 fi
 
 if command -v podman >/dev/null 2>&1; then
@@ -89,14 +79,11 @@ umask 077
   printf 'BLOBFORGE_COORDINATOR_TOKEN=%s\n' "$worker_token"
 } > "$config_dir/worker.env"
 
-worker_args=(worker)
+worker_args=(recipe-worker --provider marker)
 if [[ -n $run_window ]]; then worker_args+=(--run-window "$run_window"); fi
 if [[ $abort_outside_window == 1 ]]; then worker_args+=(--abort-outside-window); fi
-if [[ $isolate_conversion == 1 ]]; then worker_args+=(--isolate-conversion); fi
 
 engine_args=(run --rm --name blobforge-worker --env-file "$config_dir/worker.env" -v "$cache_dir:/var/cache/blobforge")
-if [[ $gpu == 1 && $engine_name == docker ]]; then engine_args+=(--gpus=all); fi
-if [[ $gpu == 1 && $engine_name == podman ]]; then engine_args+=(--device=nvidia.com/gpu=all); fi
 engine_args+=("$image" "${worker_args[@]}")
 
 quote_args() {
@@ -114,7 +101,7 @@ exec_remove=$(quote_args "$engine" rm --force blobforge-worker)
 
 cat > "$unit_dir/blobforge-worker.service" <<EOF
 [Unit]
-Description=BlobForge PDF conversion worker
+Description=BlobForge Marker 1 + enrichment recipe worker
 After=network-online.target
 Wants=network-online.target
 

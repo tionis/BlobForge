@@ -51,3 +51,11 @@ def test_hosted_worker_still_requires_caps(monkeypatch, capsys):
     monkeypatch.setenv("BLOBFORGE_COORDINATOR_TOKEN", "t" * 32)
     assert cli.cmd_recipe_worker(args) == 1
     assert "--max-pages and --max-cost-usd" in capsys.readouterr().out
+
+
+def test_marker_worker_accepts_run_windows(monkeypatch):
+    command = cli.cmd_recipe_worker
+    args = cli_parser_args(monkeypatch, ["--provider", "marker", "--run-window", "22:00-06:00",
+                                         "--abort-outside-window"])
+    monkeypatch.setattr(cli, "cmd_recipe_worker", command)
+    assert args.run_window == ["22:00-06:00"] and args.abort_outside_window

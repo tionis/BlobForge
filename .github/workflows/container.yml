@@ -47,10 +47,6 @@ jobs:
             suffix: -worker
             file: ./Containerfile
             platforms: linux/amd64,linux/arm64
-          - flavor: cuda
-            suffix: -worker-cuda
-            file: ./Containerfile
-            platforms: linux/amd64
           - flavor: hosted
             suffix: -worker-hosted
             file: ./Containerfile.hosted-worker
@@ -97,7 +93,6 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            TORCH_FLAVOR=${{ matrix.flavor }}
             BLOBFORGE_BUILD_REVISION=${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.flavor }}
           cache-to: type=gha,mode=max,scope=${{ matrix.flavor }}

@@ -25,6 +25,7 @@ from .converters import (
 from .coordinator_client import CoordinatorClient, CoordinatorTransferUnavailable
 from .recipe_runtime import AdapterRecipe
 from .reprocessing import ReprocessResult, reprocess_mdaf
+from .worker_schedule import WorkerSchedule
 
 logger = logging.getLogger(__name__)
 RECIPE_PRIORITIES = ("1_urgent", "2_high", "3_normal", "4_low")
@@ -89,6 +90,8 @@ class RecipeWorker:
         converter: Callable[..., ConverterRunResult] = run_converter,
         prober: Callable[..., ProviderProbe] = probe_provider,
         reprocessor: Callable[..., ReprocessResult] = reprocess_mdaf,
+        schedule: WorkerSchedule | None = None,
+        window_poll_seconds: float = 1.0,
     ):
         if not recipes:
             raise ValueError("at least one recipe is required")
@@ -108,6 +111,12 @@ class RecipeWorker:
         self.reprocessor = reprocessor
         self.worker_id: str | None = None
         self.stop_event = threading.Event()
+        self.schedule = schedule
+        self.window_poll_seconds = window_poll_seconds
+        # Cancels the running adapter on shutdown or, with abort_running, when
+        # the run window closes; the worker keeps running in the second case.
+        self.job_cancel = threading.Event()
+        self.window_closed = threading.Event()
 
     @property
     def capabilities(self) -> list[dict]:
@@ -140,6 +149,33 @@ class RecipeWorker:
         )
         if job is None:
             return JobOutcome(claimed=False)
+        self.job_cancel.clear()
+        self.window_closed.clear()
+        finished = threading.Event()
+        watcher = threading.Thread(target=self._watch_cancellation, args=(finished,), daemon=True)
+        watcher.start()
+        try:
+            return self._process_claimed(job)
+        finally:
+            finished.set()
+            watcher.join()
+
+    def _watch_cancellation(self, finished: threading.Event) -> None:
+        while not finished.wait(self.window_poll_seconds):
+            if self.stop_event.is_set():
+                self.job_cancel.set()
+                return
+            if (
+                self.schedule is not None
+                and self.schedule.abort_running
+                and not self.schedule.is_allowed()
+            ):
+                logger.info("Run window closed; cancelling the active job")
+                self.window_closed.set()
+                self.job_cancel.set()
+                return
+
+    def _process_claimed(self, job: dict) -> JobOutcome:
         source_key = str(job["hash"])
         lease = str(job.get("lease_token") or "")
         capability = job.get("capability") or {}
@@ -238,7 +274,7 @@ class RecipeWorker:
                         parameters=recipe.parameters,
                         timeout_seconds=min(self.timeout_seconds, 300),
                         environment=recipe.environment,
-                        cancel_event=self.stop_event,
+                        cancel_event=self.job_cancel,
                     )
                     if (
                         quota_probe.account_key != recipe.provider_account
@@ -302,7 +338,7 @@ class RecipeWorker:
                                 environment=recipe.environment,
                                 attempt_report_path=quota_report_path,
                                 reservation_id=quota_reservation_id,
-                                cancel_event=self.stop_event,
+                                cancel_event=self.job_cancel,
                             )
                         except Exception:
                             # Settle durable provider evidence before leaving
@@ -421,7 +457,9 @@ class RecipeWorker:
                         settlement_error,
                     )
             shutdown_requested = (
-                isinstance(exc, AdapterCancelled) or self.stop_event.is_set()
+                isinstance(exc, AdapterCancelled)
+                or self.stop_event.is_set()
+                or self.job_cancel.is_set()
             )
             if shutdown_requested and quota_report_state != "ambiguous":
                 try:
@@ -429,7 +467,11 @@ class RecipeWorker:
                         source_key,
                         worker_id=self.worker_id,
                         lease_token=lease,
-                        reason="worker shutdown requested",
+                        reason=(
+                            "run window closed"
+                            if self.window_closed.is_set()
+                            else "worker shutdown requested"
+                        ),
                     )
                 except Exception as release_error:
                     logger.error(
@@ -469,6 +511,19 @@ class RecipeWorker:
                 signal.signal(signum, lambda *_args: self.stop_event.set())
         try:
             while not self.stop_event.is_set():
+                if self.schedule is not None and not self.schedule.is_allowed():
+                    if run_once:
+                        return 0
+                    self.coordinator.worker_heartbeat(
+                        worker_id,
+                        current_job=None,
+                        metrics={"stage": "suspended", "reason": "run_window",
+                                 "schedule": self.schedule.describe()},
+                    )
+                    self.stop_event.wait(
+                        max(1.0, min(self.schedule.seconds_until_next_allowed(), 300.0))
+                    )
+                    continue
                 self.coordinator.worker_heartbeat(worker_id, current_job=None)
                 outcome = self.process_once()
                 if run_once and outcome.claimed:

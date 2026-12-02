@@ -1343,12 +1343,25 @@ def cmd_recipe_worker(args):
 
 def _run_recipe_worker(args, coordinator_url, coordinator_token, recipes):
     from .recipe_worker import RecipeWorker
+    from .worker_schedule import WorkerSchedule
 
+    if args.abort_outside_window and not args.run_window:
+        print("Error: --abort-outside-window requires --run-window")
+        return 1
+    try:
+        schedule = (
+            WorkerSchedule.from_specs(args.run_window, abort_running=args.abort_outside_window)
+            if args.run_window else None
+        )
+    except ValueError as exc:
+        print(f"Error: {exc}")
+        return 1
     worker = RecipeWorker(
         CoordinatorClient(coordinator_url, coordinator_token),
         recipes,
         timeout_seconds=args.timeout,
         heartbeat_interval=args.heartbeat_interval,
+        schedule=schedule,
     )
     return worker.run(run_once=args.run_once, idle_sleep=args.idle_sleep)
 
@@ -2582,6 +2595,14 @@ def main():
         "--billing-currency",
         default="USD",
         help="ISO currency for quota amounts (legacy field names still contain micro_usd)",
+    )
+    p_recipe_worker.add_argument(
+        "--run-window", action="append",
+        help="Local-time window HH:MM-HH:MM for claiming jobs (repeatable or comma-separated)",
+    )
+    p_recipe_worker.add_argument(
+        "--abort-outside-window", action="store_true",
+        help="Cancel a running job when the run window closes and release its lease",
     )
     p_recipe_worker.add_argument("--timeout", type=int, default=86_400)
     p_recipe_worker.add_argument("--heartbeat-interval", type=float, default=30.0)
