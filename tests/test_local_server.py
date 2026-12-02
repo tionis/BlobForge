@@ -608,6 +608,70 @@ async def test_worker_admin_state_explains_quota_exhaustion(tmp_path):
 
 
 @pytest.mark.anyio
+async def test_worker_admin_state_reports_suspension_over_ready_jobs(tmp_path):
+    app = create_app(ServerSettings(
+        data_dir=tmp_path,
+        client_token="client-secret",
+        worker_tokens={"nightly": "worker-secret"},
+    ))
+    admin = {"Authorization": "Bearer client-secret"}
+    worker = {"Authorization": "Bearer worker-secret"}
+    recipe = {"engine": "nightly-test"}
+    digest = blake3_bytes(canonical_json_bytes(recipe))
+    capability = {
+        "backend": "nightly-test",
+        "recipe_digest": digest,
+        "recipe": recipe,
+        "media_types": ["application/pdf"],
+        "claim_unassigned": False,
+    }
+    key = "4" * 64
+    app.state.database.enqueue(key, {
+        "digest_algorithm": "sha256",
+        "digest": key,
+        "media_type": "application/pdf",
+        "tags": [],
+    })
+    app.state.database.request_conversion(key, digest)
+
+    async def availability(client):
+        values = (await client.get("/api/v1/admin/workers", headers=admin)).json()
+        return next(
+            value for value in values["workers"] if value["worker_id"] == "nightly"
+        )["availability"]
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        assert (await client.post(
+            "/api/v1/workers/register",
+            headers=worker,
+            json={"worker_id": "nightly", "capabilities": [capability]},
+        )).status_code == 200
+        assert (await availability(client))["state"] == "accepting"
+        await client.post("/api/v1/workers/heartbeat", headers=worker, json={
+            "worker_id": "nightly", "current_job": None,
+            "metrics": {"stage": "suspended", "reason": "run_window",
+                        "schedule": "20:00-08:00"},
+        })
+        state = await availability(client)
+        assert state == {"state": "suspended", "detail": "Outside its run window 20:00-08:00"}
+        await client.post("/api/v1/workers/heartbeat", headers=worker, json={
+            "worker_id": "nightly", "current_job": None,
+            "metrics": {"stage": "suspended", "reason": "consecutive_failures",
+                        "failures": 3, "until": 1_900_000_000_000},
+        })
+        state = await availability(client)
+        assert state["state"] == "suspended"
+        assert "3 consecutive job failures" in state["detail"]
+        assert state["until"] == 1_900_000_000_000
+        await client.post("/api/v1/workers/heartbeat", headers=worker, json={
+            "worker_id": "nightly", "current_job": None,
+        })
+        assert (await availability(client))["state"] == "accepting"
+
+
+@pytest.mark.anyio
 async def test_pdf_worker_does_not_claim_other_media(tmp_path):
     app = create_app(ServerSettings(
         data_dir=tmp_path,

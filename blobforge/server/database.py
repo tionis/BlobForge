@@ -539,6 +539,24 @@ class Database:
             return {"state": "offline", "detail": "Worker is not connected"}
         if worker.get("current_job") or worker["status"] in {"working", "processing"}:
             return {"state": "working", "detail": "Processing a job"}
+        metrics = (worker.get("metadata") or {}).get("metrics") or {}
+        if isinstance(metrics, Mapping) and metrics.get("stage") == "suspended":
+            reason = str(metrics.get("reason") or "")
+            if reason == "run_window":
+                detail = f"Outside its run window {metrics.get('schedule') or ''}".rstrip()
+            elif reason == "consecutive_failures":
+                detail = (
+                    f"Paused after {metrics.get('failures') or 'repeated'} "
+                    "consecutive job failures"
+                )
+            else:
+                detail = f"Suspended ({reason})" if reason else "Suspended"
+            until = metrics.get("until")
+            return {
+                "state": "suspended",
+                "detail": detail,
+                **({"until": int(until)} if isinstance(until, (int, float)) else {}),
+            }
         account_keys = sorted(
             {
                 str(item["provider_account"])
