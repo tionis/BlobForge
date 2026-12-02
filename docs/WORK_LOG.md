@@ -4567,3 +4567,20 @@
 - The Linux installer and `docs/linux_worker_setup.md` now use the recipe
   worker; `--gpu` and `--isolate-conversion` are removed.
 - Full suite: 514 passed.
+
+## 2026-12-02: Legacy worker and S3/Bunny stack removed
+
+- Deleted `worker.py`, `conversion_child.py`, `conversion_runtime.py`,
+  `conversion_identity.py`, `s3_client.py`, `janitor.py`, the root
+  `ingestor.py`, `bunny/` and the manual Bunny deploy workflow, plus their
+  tests.
+- CLI: removed `worker`, `janitor`, `test-s3` and `cleanup-legacy`; `status`
+  and `list` now require a coordinator; `convert` writes a validated MDAF with
+  the Marker 1 + enrichment recipe.
+- Hydrator: removed the S3 done-index and per-hash fallbacks. Its tests now
+  use a coordinator fake (bulk status plus artifact download).
+- Dependencies: dropped `boto3` and the `convert` extra. The dependency-floor
+  test now checks the root and all three adapter locks.
+- README, AGENTS install notes and dependency docs updated; the conversion
+  runtime and legacy run-window docs are marked historical.
+- Full suite: 429 passed.

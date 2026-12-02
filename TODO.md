@@ -423,9 +423,13 @@ view; detailed research tasks remain in the sections below.
   and deny-by-default authorization tests as specified in `docs/access_control.md`.
 - [ ] Add SQLite online-backup plus referenced-object manifests, restore
   verification, retention, and orphan/pending-object cleanup.
-- [ ] Replace the production PDF worker's legacy ZIP publisher with staged MDAF
-  generation/validation. The isolated multipurpose adapter dispatcher is now
-  implemented separately for incremental canary deployment.
+- [x] Replace the production PDF worker's legacy ZIP publisher with staged MDAF
+  generation/validation. Done 2026-12-02: the `:worker` image runs
+  `recipe-worker --provider marker`; the legacy worker, S3 client, janitor,
+  Bunny coordinator and their CLI commands are deleted.
+- [ ] Start a Marker recipe worker for the 431 raw legacy jobs assigned to
+  Marker 1 + `pdf-enrichment/v1`; none currently runs (CPU, ~1 large book at a
+  time per 32 GiB host). Push first so CI publishes the new `:worker` image.
 - [x] Make `blobforge hydrate` and `preview` MDAF-native: validate `mdaf/v1`, read `text.md`,
   select an explicit/current recipe instead of newest-by-time, treat retained
   artifacts independently from mutable job state, and retain a deliberate

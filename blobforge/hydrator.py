@@ -2,7 +2,7 @@
 BlobForge Hydrator - Materialize completed conversions next to source PDFs.
 
 Walks local PDF files, resolves their content hash, checks for completed
-conversion archives in S3, and writes local outputs:
+retained artifacts through the coordinator, and writes local outputs:
 - <pdf_stem>.md
 - <pdf_stem>.assets/
 - or one <pdf_stem>.textpack
@@ -15,16 +15,10 @@ import zipfile
 from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import urlsplit, urlunsplit
 
-from .config import S3_PREFIX_DONE
-from .coordinator_client import CoordinatorError
+from .coordinator_client import CoordinatorClient, CoordinatorError
 from .hash_index import HashIndex, default_db_path
 from .mdaf import validate_mdaf
-from .s3_client import S3Client
 from .utils import compute_sha256_with_cache
-
-# Use a bulk done-index scan for larger runs to avoid many per-hash HEAD requests.
-DONE_INDEX_THRESHOLD = 200
-
 
 def _done_set_scope(client: Any) -> str:
     """Return a stable, credential-free identity for a coordinator endpoint."""
@@ -216,93 +210,23 @@ def _hydrate_output_from_archive(
         raise
 
 
-def _extract_done_hash_from_key(key: str) -> Optional[str]:
-    """Parse <prefix>/done/<hash>.zip keys into <hash>."""
-    prefix = f"{S3_PREFIX_DONE}/"
-    if not key.startswith(prefix) or not key.endswith(".zip"):
-        return None
-    file_hash = key[len(prefix):-4]
-    if len(file_hash) == 64:
-        return file_hash
-    return None
-
-
-def _build_done_hash_index(client: Any) -> Optional[Set[str]]:
-    """
-    Build a set of all completed hashes from the done prefix.
-    Returns None if index build is unavailable/failed.
-    """
-    # Preferred fast path if the client provides a dedicated helper.
-    if hasattr(client, "list_done_hashes"):
-        try:
-            return set(client.list_done_hashes())
-        except Exception as exc:
-            print(f"[WARN] Could not build done index via client helper: {exc}")
-
-    # Fallback to generic list_objects when available.
-    if not hasattr(client, "list_objects"):
-        return None
-
-    try:
-        done_hashes: Set[str] = set()
-        for obj in client.list_objects(f"{S3_PREFIX_DONE}/"):
-            key = obj.get("Key", "")
-            parsed = _extract_done_hash_from_key(key)
-            if parsed:
-                done_hashes.add(parsed)
-        return done_hashes
-    except Exception as exc:
-        print(f"[WARN] Could not build done index from list_objects: {exc}")
-        return None
-
-
 def _resolve_done_availability(
     client: Any,
     candidate_hashes: Set[str],
     progress: Optional[Any] = None,
 ) -> Dict[str, bool]:
     """
-    Resolve done availability for candidate hashes with the minimum request count.
-    Coordinator clients answer in a single bulk status call; S3 clients fall back
-    to the bulk done-index scan or per-hash existence checks.
+    Resolve done availability for candidate hashes in bulk coordinator calls.
     """
     availability: Dict[str, bool] = {}
     if not candidate_hashes:
         return availability
 
-    if hasattr(client, "check_statuses"):
-        try:
-            results = client.check_statuses(candidate_hashes, progress=progress)
-            for file_hash in candidate_hashes:
-                availability[file_hash] = bool(results.get(file_hash, {}).get("status") == "done")
-            print(
-                f"Preflight: resolved done availability via coordinator "
-                f"({len(candidate_hashes)} hashes checked)"
-            )
-            return availability
-        except Exception as exc:
-            print(f"[WARN] Could not resolve availability via coordinator: {exc}")
-
-    if len(candidate_hashes) >= DONE_INDEX_THRESHOLD:
-        done_index = _build_done_hash_index(client)
-        if done_index is not None:
-            for file_hash in candidate_hashes:
-                availability[file_hash] = file_hash in done_index
-            print(
-                f"Preflight: resolved done availability via index "
-                f"({len(candidate_hashes)} hashes checked)"
-            )
-            return availability
-
+    results = client.check_statuses(candidate_hashes, progress=progress)
     for file_hash in candidate_hashes:
-        done_key = f"{S3_PREFIX_DONE}/{file_hash}.zip"
-        try:
-            availability[file_hash] = bool(client.exists(done_key))
-        except Exception:
-            availability[file_hash] = False
-
+        availability[file_hash] = bool(results.get(file_hash, {}).get("status") == "done")
     print(
-        f"Preflight: resolved done availability via per-hash checks "
+        f"Preflight: resolved done availability via coordinator "
         f"({len(candidate_hashes)} hashes checked)"
     )
     return availability
@@ -362,19 +286,8 @@ def _download_conversion_archive(
     local_path: str,
     recipe_digest: Optional[str] = None,
 ) -> None:
-    """Download a completed conversion archive through the preferred client."""
-    if hasattr(client, "download_output"):
-        if recipe_digest is None:
-            try:
-                client.download_output(file_hash, local_path, recipe_digest)
-            except TypeError:
-                # Compatibility with the pre-recipe coordinator client ABI.
-                client.download_output(file_hash, local_path)
-        else:
-            client.download_output(file_hash, local_path, recipe_digest)
-        return
-    done_key = f"{S3_PREFIX_DONE}/{file_hash}.zip"
-    client.download_file(done_key, local_path)
+    """Download a retained artifact through the coordinator."""
+    client.download_output(file_hash, local_path, recipe_digest)
 
 
 def hydrate(
@@ -396,10 +309,9 @@ def hydrate(
     done-set watermark remains only as a compatibility path.
     """
     if client is None:
-        if S3Client is not None:
-            client = S3Client()
-        else:
-            raise RuntimeError("No client provided for hydration")
+        client = CoordinatorClient()
+        if not client.available:
+            raise RuntimeError("hydration needs a coordinator (BLOBFORGE_COORDINATOR_URL and _TOKEN)")
 
     own_index = index is None
     if index is None:

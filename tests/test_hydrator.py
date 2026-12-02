@@ -4,7 +4,6 @@ import zipfile
 
 import pytest
 
-from blobforge.config import S3_PREFIX_DONE
 from blobforge.coordinator_client import CoordinatorError
 from blobforge.hash_index import HashIndex
 from blobforge.hydrator import hydrate, select_artifact
@@ -13,23 +12,19 @@ from blobforge.mdaf.builder import activity
 from blobforge.utils import compute_sha256_with_cache
 
 
-class FakeS3:
+class FakeStore:
+    """Minimal coordinator: bulk status plus artifact download."""
+
     def __init__(self, archives_by_hash):
         self.archives_by_hash = archives_by_hash
-        self.exists_calls = []
+        self.status_checks = []
         self.download_calls = []
 
-    def exists(self, key):
-        self.exists_calls.append(key)
-        prefix = f"{S3_PREFIX_DONE}/"
-        if not key.startswith(prefix) or not key.endswith(".zip"):
-            return False
-        file_hash = key[len(prefix):-4]
-        return file_hash in self.archives_by_hash
+    def check_statuses(self, hashes, progress=None):
+        self.status_checks.extend(sorted(hashes))
+        return {h: {"status": "done"} for h in hashes if h in self.archives_by_hash}
 
-    def download_file(self, key, local_path):
-        prefix = f"{S3_PREFIX_DONE}/"
-        file_hash = key[len(prefix):-4]
+    def download_output(self, file_hash, local_path, recipe_digest=None):
         self.download_calls.append(file_hash)
         with open(local_path, "wb") as handle:
             handle.write(self.archives_by_hash[file_hash])
@@ -105,9 +100,9 @@ def test_hydrate_materializes_markdown_and_assets(tmp_path):
         markdown_text="![img](assets/page-1.png)\n",
         assets={"page-1.png": b"image-data"},
     )
-    s3 = FakeS3({file_hash: archive_data})
+    store = FakeStore({file_hash: archive_data})
 
-    result = hydrate([str(tmp_path)], client=s3)
+    result = hydrate([str(tmp_path)], client=store)
     assert result == 0
 
     markdown_path = tmp_path / "rules.md"
@@ -195,13 +190,13 @@ def test_hydrate_skips_when_markdown_exists_without_force(tmp_path):
     markdown_path = tmp_path / "existing.md"
     markdown_path.write_text("already here\n", encoding="utf-8")
 
-    s3 = FakeS3({})
-    result = hydrate([str(tmp_path)], client=s3, force=False)
+    store = FakeStore({})
+    result = hydrate([str(tmp_path)], client=store, force=False)
 
     assert result == 0
     assert markdown_path.read_text(encoding="utf-8") == "already here\n"
-    assert s3.exists_calls == []
-    assert s3.download_calls == []
+    assert store.status_checks == []
+    assert store.download_calls == []
 
 
 def test_hydrate_downloads_once_for_duplicate_hashes(tmp_path):
@@ -216,13 +211,13 @@ def test_hydrate_downloads_once_for_duplicate_hashes(tmp_path):
         markdown_text="![img](assets/image.png)\n",
         assets={"image.png": b"same-image"},
     )
-    s3 = FakeS3({shared_hash: archive_data})
+    store = FakeStore({shared_hash: archive_data})
 
-    result = hydrate([str(tmp_path)], client=s3)
+    result = hydrate([str(tmp_path)], client=store)
     assert result == 0
 
-    assert len(s3.download_calls) == 1
-    assert s3.download_calls[0] == shared_hash
+    assert len(store.download_calls) == 1
+    assert store.download_calls[0] == shared_hash
 
     assert "(alpha.assets/image.png)" in (tmp_path / "alpha.md").read_text(encoding="utf-8")
     assert "(beta.assets/image.png)" in (tmp_path / "beta.md").read_text(encoding="utf-8")
@@ -243,14 +238,12 @@ def test_hydrate_checks_each_unique_hash_for_completed_output(tmp_path):
         markdown_text="![img](assets/p.png)\n",
         assets={"p.png": b"pixel"},
     )
-    s3 = FakeS3({known_hash: archive_data})
+    store = FakeStore({known_hash: archive_data})
 
-    result = hydrate([str(tmp_path)], client=s3)
+    result = hydrate([str(tmp_path)], client=store)
     assert result == 0
 
-    assert len(s3.exists_calls) == 2
-    assert any(known_hash in key for key in s3.exists_calls)
-    assert any(unknown_hash in key for key in s3.exists_calls)
+    assert sorted(store.status_checks) == sorted([known_hash, unknown_hash])
 
     assert (tmp_path / "known.md").exists()
     assert not (tmp_path / "unknown.md").exists()
@@ -277,7 +270,7 @@ class FakeCoordinator:
             next_cursor = file_hash
         return hashes, next_since, next_cursor
 
-    def download_output(self, file_hash, local_path):
+    def download_output(self, file_hash, local_path, recipe_digest=None):
         self.download_calls.append(file_hash)
         with open(local_path, "wb") as handle:
             handle.write(self.archives_by_hash[file_hash])
@@ -483,7 +476,7 @@ def test_hydrate_keeps_done_hash_on_transient_download_error(tmp_path):
         def sync_done_hashes(self, since_ms=0, cursor="", progress=None):
             return [], since_ms, cursor
 
-        def download_output(self, file_hash, local_path):
+        def download_output(self, file_hash, local_path, recipe_digest=None):
             self.attempts += 1
             raise CoordinatorError("Output download failed: temporary network issue")
 
@@ -508,7 +501,7 @@ def test_hydrate_drops_done_hash_when_output_definitively_gone(tmp_path):
         def sync_done_hashes(self, since_ms=0, cursor="", progress=None):
             return [], since_ms, cursor
 
-        def download_output(self, file_hash, local_path):
+        def download_output(self, file_hash, local_path, recipe_digest=None):
             raise CoordinatorError("Completed output not available", status=409)
 
     coordinator = GoneCoordinator()

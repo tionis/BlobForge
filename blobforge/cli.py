@@ -6,9 +6,9 @@ Commands:
 - hydrated: Clean or package local hydrated outputs
 - status: Check status of a specific job by hash
 - list: List queue statistics
-- reprioritize: Change priority of a queued job
-- retry: Retry a failed or dead-letter job
-- janitor: Run janitor to recover stale jobs
+- convert: Convert one PDF locally into an MDAF
+- recipe-worker: Run an exact-recipe conversion worker
+- serve: Run the self-hosted coordinator
 """
 import os
 import mimetypes
@@ -26,13 +26,10 @@ from concurrent.futures import (
 from pathlib import Path
 
 from .config import (
-    S3_BUCKET, S3_PREFIX, S3_PREFIX_RAW, S3_PREFIX_TODO, S3_PREFIX_PROCESSING,
-    S3_PREFIX_DONE, S3_PREFIX_FAILED, S3_PREFIX_DEAD,
     PRIORITIES, DEFAULT_PRIORITY,
     WORKER_ID,
     get_stale_timeout_minutes
 )
-from .s3_client import S3Client
 from . import ingestor
 from . import status as status_module
 from . import hydrator as hydrator_module
@@ -49,7 +46,6 @@ from .review import build_review_bundle, summarize_review_result
 from .reprocessing import reprocess_mdaf
 from .routing import RoutingFeatures, route_pdf
 from .coordinator_client import CoordinatorClient, CoordinatorError
-from .utils import rewrite_asset_paths, utc_now_iso
 
 
 COORDINATOR_PRIORITIES = ("1_urgent", "2_high", "3_normal", "4_low")
@@ -247,37 +243,6 @@ def cmd_upload(args):
     return 1 if failures else 0
 
 
-def cmd_cleanup_legacy(args):
-    """Preview or delete obsolete S3 queue and registry objects."""
-    prefixes = [f"{S3_PREFIX}queue/", f"{S3_PREFIX}registry/"]
-    execute = bool(args.execute)
-    if execute and not args.yes:
-        print(f"This permanently deletes all objects under these prefixes in {S3_BUCKET}:")
-        for prefix in prefixes:
-            print(f"  {prefix}")
-        if input("Type DELETE to continue: ").strip() != "DELETE":
-            print("Cancelled.")
-            return 1
-
-    s3 = S3Client()
-    total = 0
-    deleted = 0
-    for prefix in prefixes:
-        result = s3.purge_prefix(prefix, dry_run=not execute)
-        total += result["count"]
-        deleted += result["deleted"]
-        verb = "Deleted" if execute else "Found"
-        print(f"{verb} {result['deleted'] if execute else result['count']} object(s) under {prefix}")
-        if not execute:
-            for key in result["preview"]:
-                print(f"  {key}")
-    if execute:
-        print(f"Deleted {deleted} legacy object(s). Raw PDFs, outputs, and backups were untouched.")
-    else:
-        print(f"Dry run: {total} legacy object(s) would be deleted. Re-run with --execute.")
-    return 0
-
-
 def cmd_reprioritize(args):
     """Change the priority of a queued job (managed by the coordinator UI)."""
     _require_management_ui("reprioritize")
@@ -303,73 +268,7 @@ def cmd_status(args):
             print(f"Error: {job['error_message']}")
         print(f"Retries: {job.get('retry_count', 0)}/{job.get('max_retries', '?')}")
         return 0
-    s3 = S3Client()
-    h = args.hash
-    
-    # Check done
-    if s3.exists(f"{S3_PREFIX_DONE}/{h}.zip"):
-        print(f"Status: DONE")
-        print(f"Output: s3://{S3_BUCKET}/{S3_PREFIX_DONE}/{h}.zip")
-        return 0
-    
-    # Check dead-letter
-    if s3.exists(f"{S3_PREFIX_DEAD}/{h}"):
-        print(f"Status: DEAD (exceeded max retries)")
-        data = s3.get_object_json(f"{S3_PREFIX_DEAD}/{h}")
-        if data:
-            print(f"Error: {data.get('error', 'Unknown')}")
-            print(f"Total retries: {data.get('total_retries', '?')}")
-        print(f"\nUse 'retry {h}' to retry this job.")
-        return 0
-    
-    # Check failed
-    if s3.exists(f"{S3_PREFIX_FAILED}/{h}"):
-        print(f"Status: FAILED (pending retry)")
-        data = s3.get_object_json(f"{S3_PREFIX_FAILED}/{h}")
-        if data:
-            print(f"Error: {data.get('error', 'Unknown')}")
-            print(f"Retries so far: {data.get('retries', 0)}")
-            print(f"Worker: {data.get('worker', '?')}")
-        print(f"\nJanitor will retry this job automatically.")
-        return 0
-    
-    # Check processing
-    if s3.exists(f"{S3_PREFIX_PROCESSING}/{h}"):
-        print(f"Status: PROCESSING")
-        data = s3.get_object_json(f"{S3_PREFIX_PROCESSING}/{h}")
-        if data:
-            print(f"Worker: {data.get('worker', '?')}")
-            started = data.get('started')
-            if started:
-                from datetime import datetime
-                started_dt = datetime.fromtimestamp(started / 1000.0)
-                print(f"Started: {started_dt.isoformat()}")
-            progress = data.get('progress')
-            if progress:
-                print(f"Progress: {progress}")
-        return 0
-    
-    # Check todo queues
-    for p in PRIORITIES:
-        key = f"{S3_PREFIX_TODO}/{p}/{h}"
-        if s3.exists(key):
-            print(f"Status: QUEUED")
-            print(f"Priority: {p}")
-            data = s3.get_object_json(key)
-            if data:
-                retries = data.get('retries', 0)
-                if retries > 0:
-                    print(f"Previous retries: {retries}")
-            return 0
-    
-    # Check if raw exists
-    if s3.exists(f"{S3_PREFIX_RAW}/{h}.pdf"):
-        print(f"Status: RAW ONLY (not queued)")
-        print(f"The PDF exists but is not queued for processing.")
-        print(f"Use ingest to add it to the queue.")
-        return 0
-    
-    print("Status: UNKNOWN (not found)")
+    print("Error: this command needs a coordinator (BLOBFORGE_COORDINATOR_URL and _TOKEN).", file=sys.stderr)
     return 1
 
 
@@ -378,57 +277,8 @@ def cmd_list(args):
     if _coordinator_client():
         status_module.show_status(verbose=args.verbose)
         return 0
-    s3 = S3Client()
-    
-    print("--- Queue Statistics ---")
-    
-    # Todo queues
-    print("\n[TODO]")
-    total = 0
-    for p in PRIORITIES:
-        keys = s3.list_keys(f"{S3_PREFIX_TODO}/{p}/")
-        count = len(keys)
-        total += count
-        print(f"  {p:<12}: {count}")
-        if args.verbose and keys:
-            for k in keys[:5]:
-                print(f"    - {k.split('/')[-1][:16]}...")
-            if len(keys) > 5:
-                print(f"    ... and {len(keys) - 5} more")
-    print(f"  {'TOTAL':<12}: {total}")
-    
-    # Processing
-    print("\n[PROCESSING]")
-    proc_keys = s3.list_keys(f"{S3_PREFIX_PROCESSING}/")
-    proc_keys = [k for k in proc_keys if not k.endswith("/")]
-    print(f"  Active: {len(proc_keys)}")
-    if args.verbose and proc_keys:
-        for k in proc_keys[:5]:
-            h = k.split('/')[-1]
-            data = s3.get_object_json(k)
-            worker = data.get('worker', '?') if data else '?'
-            print(f"    - {h[:16]}... (worker: {worker})")
-    
-    # Failed
-    print("\n[FAILED]")
-    failed_keys = s3.list_keys(f"{S3_PREFIX_FAILED}/")
-    failed_keys = [k for k in failed_keys if not k.endswith("/")]
-    print(f"  Pending retry: {len(failed_keys)}")
-    
-    # Dead
-    print("\n[DEAD-LETTER]")
-    dead_keys = s3.list_keys(f"{S3_PREFIX_DEAD}/")
-    dead_keys = [k for k in dead_keys if not k.endswith("/")]
-    print(f"  Permanently failed: {len(dead_keys)}")
-    if args.verbose and dead_keys:
-        for k in dead_keys[:5]:
-            h = k.split('/')[-1]
-            print(f"    - {h[:16]}...")
-    
-    # Done
-    print("\n[DONE]")
-    done_count = s3.count_prefix(f"{S3_PREFIX_DONE}/")
-    print(f"  Completed: {done_count}")
+    print("Error: this command needs a coordinator (BLOBFORGE_COORDINATOR_URL and _TOKEN).", file=sys.stderr)
+    return 1
 
 
 def cmd_retry(args):
@@ -438,101 +288,34 @@ def cmd_retry(args):
 
 
 def cmd_convert(args):
-    """Convert a PDF file locally (offline)."""
-    import time
+    """Convert one PDF locally with the Marker 1 + enrichment recipe into an MDAF."""
+    from .mdaf import validate_mdaf
+    from .recipe_runtime import marker1_enriched_v1_recipe
 
-    from .conversion_identity import (
-        conversion_recipe_digest,
-        current_conversion_provenance,
-        current_conversion_recipe,
-    )
-    from .utils import compute_sha256_with_cache
-    
-    input_path = args.path
-    output_dir = args.output
-    
-    if not os.path.exists(input_path):
-        print(f"Error: File '{input_path}' not found.")
+    source = Path(args.path)
+    if not source.is_file():
+        print(f"Error: File '{source}' not found.")
         return 1
-    
-    if not output_dir:
-        base_name = os.path.splitext(os.path.basename(input_path))[0]
-        output_dir = os.path.join(os.getcwd(), base_name)
-    
-    os.makedirs(output_dir, exist_ok=True)
-    assets_dir = os.path.join(output_dir, "assets")
-    os.makedirs(assets_dir, exist_ok=True)
-    
-    print(f"Converting '{input_path}'...")
-    print(f"Output directory: {output_dir}")
-    
+    output = Path(args.output) if args.output else Path.cwd() / f"{source.stem}.mdaf"
+    if output.suffix != ".mdaf":
+        print("Error: the output must end in .mdaf")
+        return 1
+    if output.exists():
+        print(f"Error: '{output}' already exists.")
+        return 1
+    recipe = marker1_enriched_v1_recipe()
+    print(f"Converting '{source}' with {recipe.backend} ({recipe.recipe_digest[:19]}...)")
     try:
-        from marker.models import create_model_dict
-        from marker.converters.pdf import PdfConverter
-        from marker.output import text_from_rendered
-    except ImportError:
-        print("Error: marker-pdf not installed. Install with: pip install marker-pdf")
+        run_converter(
+            recipe.command, source, output,
+            parameters=recipe.parameters, recipe=recipe.recipe,
+            original_name=source.name, environment=recipe.environment,
+        )
+        validated = validate_mdaf(output)
+    except Exception as exc:  # noqa: BLE001 - report adapter failures plainly
+        print(f"Error: {exc}")
         return 1
-    
-    start_time = time.time()
-    
-    print("Loading models...")
-    model_dict = create_model_dict()
-    converter = PdfConverter(
-        artifact_dict=model_dict,
-        config={}
-    )
-    
-    print("Processing PDF...")
-    rendered = converter(input_path)
-    text, _, images = text_from_rendered(rendered)
-    
-    # Update image paths in markdown
-    text = rewrite_asset_paths(text, images.keys())
-    
-    # Save markdown
-    md_path = os.path.join(output_dir, "content.md")
-    with open(md_path, "w", encoding="utf-8") as f:
-        f.write(text)
-    
-    # Save images
-    for img_name, img in images.items():
-        img_path = os.path.join(assets_dir, img_name)
-        if hasattr(img, 'mode') and img.mode != "RGB":
-            img = img.convert("RGB")
-        img.save(img_path)
-    
-    # Save metadata
-    conversion_recipe = current_conversion_recipe()
-    meta = {
-        "document_hash": compute_sha256_with_cache(input_path),
-        "conversion_recipe_digest": conversion_recipe_digest(conversion_recipe),
-        "conversion_recipe": conversion_recipe,
-        "conversion_provenance": current_conversion_provenance(conversion_recipe),
-        "converted_at": utc_now_iso(),
-        "original_filename": os.path.basename(input_path),
-        "processing_time_seconds": round(time.time() - start_time, 2),
-    }
-    
-    # Extract marker metadata
-    if hasattr(rendered, 'metadata') and rendered.metadata:
-        try:
-            if hasattr(rendered.metadata, 'model_dump'):
-                meta['marker_meta'] = rendered.metadata.model_dump()
-            elif hasattr(rendered.metadata, 'dict'):
-                meta['marker_meta'] = rendered.metadata.dict()
-            elif isinstance(rendered.metadata, dict):
-                meta['marker_meta'] = rendered.metadata
-        except Exception:
-            pass
-            
-    with open(os.path.join(output_dir, "info.json"), "w") as f:
-        json.dump(meta, f, indent=2)
-    
-    print(f"Conversion complete in {meta['processing_time_seconds']}s.")
-    print(f"Markdown: {md_path}")
-    print(f"Images: {len(images)} saved to {assets_dir}")
-    
+    print(f"Wrote {output} ({validated.identity})")
     return 0
 
 
@@ -1248,51 +1031,9 @@ def cmd_review_summarize(args):
     return 0
 
 
-def cmd_janitor(args):
-    """Run the janitor to recover stale jobs (managed by the coordinator UI)."""
-    _require_management_ui("janitor")
-    return 1
-
-
-def cmd_worker(args):
-    """Start a worker to process jobs."""
-    from . import worker as worker_module
-    
-    try:
-        run_schedule = (
-            worker_module.WorkerSchedule.from_specs(
-                args.run_window,
-                abort_running=args.abort_outside_window
-            )
-            if args.run_window else None
-        )
-    except ValueError as exc:
-        print(f"Error: {exc}")
-        return 1
-
-    coordinator_url = args.coordinator_url or os.getenv("BLOBFORGE_COORDINATOR_URL", "")
-    coordinator_token = args.token or os.getenv("BLOBFORGE_COORDINATOR_TOKEN", "")
-    if not coordinator_url or not coordinator_token:
-        print("Error: a coordinator URL and enrolled worker token are required")
-        return 1
-    if coordinator_url:
-        os.environ["BLOBFORGE_COORDINATOR_URL"] = coordinator_url
-        os.environ["BLOBFORGE_COORDINATOR_TOKEN"] = coordinator_token
-    coordinator = CoordinatorClient(coordinator_url, coordinator_token)
-    isolate_conversion = args.isolate_conversion or args.abort_outside_window
-    w = worker_module.Worker(None, isolate_conversion=isolate_conversion, coordinator_client=coordinator)
-    return worker_module.run_worker_loop(
-        w,
-        run_once=args.run_once,
-        idle_sleep=10,
-        run_schedule=run_schedule
-    )
-
-
 def cmd_recipe_worker(args):
     """Start the exact-recipe, isolated MDAF worker."""
     from .recipe_runtime import datalab_wiki_v1_recipe, marker1_enriched_v1_recipe, mistral_wiki_v3_recipe, mistral_wiki_v4_recipe, mistral_wiki_v5_recipe, mistral_wiki_v6_recipe, mistral_wiki_v7_recipe, mistral_wiki_v8_recipe, mistral_wiki_v9_recipe, mistral_wiki_v10_recipe
-    from .recipe_worker import RecipeWorker
 
     coordinator_url = args.coordinator_url or os.getenv("BLOBFORGE_COORDINATOR_URL", "")
     coordinator_token = args.token or os.getenv("BLOBFORGE_COORDINATOR_TOKEN", "")
@@ -1505,297 +1246,6 @@ def cmd_workers(args):
         print(f"\n  This machine's worker ID: {WORKER_ID}")
     
     return 0
-
-
-def cmd_test_s3(args):
-    """Test S3 endpoint capabilities."""
-    import time
-    import uuid
-    
-    print("=" * 60)
-    print("BlobForge S3 Endpoint Capability Test")
-    print("=" * 60)
-    print()
-    
-    # Get S3 config info
-    from .config import S3_BUCKET, S3_ENDPOINT_URL, S3_REGION, S3_PREFIX
-    
-    print(f"Endpoint:  {S3_ENDPOINT_URL or 'AWS S3 (default)'}")
-    print(f"Bucket:    {S3_BUCKET}")
-    print(f"Region:    {S3_REGION}")
-    print(f"Prefix:    {S3_PREFIX or '(none)'}")
-    print()
-    
-    # Create a test-specific prefix to avoid conflicts
-    test_prefix = f"{S3_PREFIX}_blobforge_test_{uuid.uuid4().hex[:8]}"
-    
-    results = {
-        'connectivity': None,
-        'write': None,
-        'read': None,
-        'delete': None,
-        'list': None,
-        'metadata': None,
-        'conditional_if_none_match': None,
-        'conditional_if_match': None,
-        'multipart': None,
-    }
-    
-    s3 = S3Client(dry_run=False)
-    
-    if s3.mock:
-        print("⚠️  Running in MOCK mode (boto3 not available)")
-        print("    Install boto3 to test actual S3 connectivity:")
-        print("    pip install boto3")
-        return 1
-    
-    # Helper to print test results
-    def report(name, success, detail=""):
-        icon = "✅" if success else "❌"
-        print(f"  {icon} {name}")
-        if detail:
-            print(f"      {detail}")
-        return success
-    
-    print("-" * 60)
-    print("Basic Operations")
-    print("-" * 60)
-    
-    # Test 1: Connectivity / Write
-    test_key = f"{test_prefix}/test_write.txt"
-    test_content = f"BlobForge test at {time.time()}"
-    try:
-        s3.s3.put_object(Bucket=S3_BUCKET, Key=test_key, Body=test_content)
-        results['connectivity'] = True
-        results['write'] = True
-        report("Connectivity", True)
-        report("Write (PUT)", True)
-    except Exception as e:
-        results['connectivity'] = False
-        results['write'] = False
-        report("Connectivity", False, str(e))
-        print("\n❌ Cannot proceed without basic connectivity.")
-        return 1
-    
-    # Test 2: Read
-    try:
-        resp = s3.s3.get_object(Bucket=S3_BUCKET, Key=test_key)
-        body = resp['Body'].read().decode('utf-8')
-        if body == test_content:
-            results['read'] = True
-            report("Read (GET)", True)
-        else:
-            results['read'] = False
-            report("Read (GET)", False, "Content mismatch")
-    except Exception as e:
-        results['read'] = False
-        report("Read (GET)", False, str(e))
-    
-    # Test 3: List
-    try:
-        resp = s3.s3.list_objects_v2(Bucket=S3_BUCKET, Prefix=test_prefix, MaxKeys=10)
-        if 'Contents' in resp and len(resp['Contents']) > 0:
-            results['list'] = True
-            report("List (LIST)", True)
-        else:
-            results['list'] = False
-            report("List (LIST)", False, "No objects returned")
-    except Exception as e:
-        results['list'] = False
-        report("List (LIST)", False, str(e))
-    
-    # Test 4: Metadata
-    try:
-        meta_key = f"{test_prefix}/test_metadata.txt"
-        s3.s3.put_object(
-            Bucket=S3_BUCKET, 
-            Key=meta_key, 
-            Body="test",
-            Metadata={"custom-key": "custom-value", "another": "test123"}
-        )
-        resp = s3.s3.head_object(Bucket=S3_BUCKET, Key=meta_key)
-        meta = resp.get('Metadata', {})
-        if meta.get('custom-key') == 'custom-value':
-            results['metadata'] = True
-            report("Custom Metadata", True)
-        else:
-            results['metadata'] = False
-            report("Custom Metadata", False, f"Got: {meta}")
-        s3.s3.delete_object(Bucket=S3_BUCKET, Key=meta_key)
-    except Exception as e:
-        results['metadata'] = False
-        report("Custom Metadata", False, str(e))
-    
-    print()
-    print("-" * 60)
-    print("Conditional Writes (Required for Distributed Locking)")
-    print("-" * 60)
-    
-    # Test 5: If-None-Match: * (create if not exists)
-    cond_key = f"{test_prefix}/test_conditional.txt"
-    try:
-        # First write should succeed
-        s3.s3.put_object(
-            Bucket=S3_BUCKET, 
-            Key=cond_key, 
-            Body="first write",
-            IfNoneMatch='*'
-        )
-        
-        # Second write should fail with PreconditionFailed
-        try:
-            s3.s3.put_object(
-                Bucket=S3_BUCKET, 
-                Key=cond_key, 
-                Body="second write (should fail)",
-                IfNoneMatch='*'
-            )
-            # If we got here, If-None-Match is not enforced
-            results['conditional_if_none_match'] = False
-            report("If-None-Match: *", False, "Second write succeeded (should have failed)")
-        except s3.ClientError as e:
-            error_code = e.response.get('Error', {}).get('Code', '')
-            if error_code in ['PreconditionFailed', '412']:
-                results['conditional_if_none_match'] = True
-                report("If-None-Match: *", True, "PreconditionFailed correctly returned")
-            else:
-                results['conditional_if_none_match'] = False
-                report("If-None-Match: *", False, f"Unexpected error: {error_code}")
-    except s3.ClientError as e:
-        error_code = e.response.get('Error', {}).get('Code', '')
-        if error_code in ['NotImplemented', '501']:
-            results['conditional_if_none_match'] = False
-            report("If-None-Match: *", False, "Not implemented by this S3 provider")
-        else:
-            results['conditional_if_none_match'] = False
-            report("If-None-Match: *", False, f"Error: {error_code} - {e}")
-    except Exception as e:
-        results['conditional_if_none_match'] = False
-        report("If-None-Match: *", False, str(e))
-    
-    # Test 6: If-Match (ETag-based conditional update)
-    etag_key = f"{test_prefix}/test_etag.txt"
-    try:
-        # Write initial version and get ETag
-        resp = s3.s3.put_object(Bucket=S3_BUCKET, Key=etag_key, Body="version 1")
-        
-        # Get the ETag
-        head_resp = s3.s3.head_object(Bucket=S3_BUCKET, Key=etag_key)
-        etag = head_resp['ETag']
-        
-        # Update with correct ETag should succeed
-        s3.s3.put_object(
-            Bucket=S3_BUCKET, 
-            Key=etag_key, 
-            Body="version 2",
-            IfMatch=etag
-        )
-        
-        # Update with old ETag should fail
-        try:
-            s3.s3.put_object(
-                Bucket=S3_BUCKET, 
-                Key=etag_key, 
-                Body="version 3 (should fail)",
-                IfMatch=etag  # Old ETag
-            )
-            # If we got here, If-Match is not enforced
-            results['conditional_if_match'] = False
-            report("If-Match (ETag)", False, "Stale ETag update succeeded (should have failed)")
-        except s3.ClientError as e:
-            error_code = e.response.get('Error', {}).get('Code', '')
-            if error_code in ['PreconditionFailed', '412']:
-                results['conditional_if_match'] = True
-                report("If-Match (ETag)", True, "PreconditionFailed correctly returned")
-            else:
-                results['conditional_if_match'] = False
-                report("If-Match (ETag)", False, f"Unexpected error: {error_code}")
-    except s3.ClientError as e:
-        error_code = e.response.get('Error', {}).get('Code', '')
-        if error_code in ['NotImplemented', '501']:
-            results['conditional_if_match'] = False
-            report("If-Match (ETag)", False, "Not implemented by this S3 provider")
-        else:
-            results['conditional_if_match'] = False
-            report("If-Match (ETag)", False, f"Error: {error_code} - {e}")
-    except Exception as e:
-        results['conditional_if_match'] = False
-        report("If-Match (ETag)", False, str(e))
-    
-    # Test 7: Delete
-    print()
-    print("-" * 60)
-    print("Cleanup Operations")
-    print("-" * 60)
-    
-    try:
-        # List and delete all test objects
-        resp = s3.s3.list_objects_v2(Bucket=S3_BUCKET, Prefix=test_prefix)
-        if 'Contents' in resp:
-            for obj in resp['Contents']:
-                s3.s3.delete_object(Bucket=S3_BUCKET, Key=obj['Key'])
-        results['delete'] = True
-        report("Delete (DELETE)", True, f"Cleaned up {len(resp.get('Contents', []))} test objects")
-    except Exception as e:
-        results['delete'] = False
-        report("Delete (DELETE)", False, str(e))
-    
-    # Summary
-    print()
-    print("=" * 60)
-    print("Summary")
-    print("=" * 60)
-    
-    basic_ok = all([results['connectivity'], results['write'], results['read'], 
-                    results['list'], results['delete']])
-    conditional_ok = results['conditional_if_none_match'] and results['conditional_if_match']
-    
-    print()
-    if basic_ok and conditional_ok:
-        print("✅ FULLY COMPATIBLE")
-        print("   This S3 endpoint supports all BlobForge features.")
-        print()
-        print("   Recommended config:")
-        print("     s3_supports_conditional_writes: true")
-    elif basic_ok and results['conditional_if_none_match']:
-        print("⚠️  PARTIALLY COMPATIBLE (no If-Match)")
-        print("   Conditional object creation works, but conditional replacement does not.")
-        print()
-        print("   Recommended config:")
-        print("     s3_supports_conditional_writes: true")
-    elif basic_ok:
-        print("✅ COMPATIBLE (with soft locking)")
-        print("   Basic operations work. BlobForge will use timestamp-based soft locking")
-        print("   instead of atomic conditional writes.")
-        print()
-        print("   Recommended config:")
-        print("     blobforge config --set s3_supports_conditional_writes=false")
-        print()
-        print("   How soft locking works:")
-        print("   - Workers write lock claims with timestamps")
-        print("   - After a brief delay, the earliest timestamp wins")
-        print("   - Provides probabilistic mutual exclusion (very rare collisions)")
-    else:
-        print("❌ NOT COMPATIBLE")
-        print("   Basic S3 operations failed. Check credentials and endpoint URL.")
-    
-    print()
-    print("-" * 60)
-    print("Feature Matrix:")
-    print("-" * 60)
-    for feature, status in results.items():
-        if status is None:
-            icon = "⚪"
-            label = "Not tested"
-        elif status:
-            icon = "✅"
-            label = "Supported"
-        else:
-            icon = "❌"
-            label = "Not supported"
-        print(f"  {icon} {feature:<30} {label}")
-    
-    return 0 if basic_ok else 1
 
 
 # =============================================================================
@@ -2112,18 +1562,11 @@ def main():
     p_upload.add_argument("--token", help="Revocable admin token")
     p_upload.set_defaults(func=cmd_upload)
 
-    p_cleanup = subparsers.add_parser(
-        "cleanup-legacy",
-        help="Remove obsolete S3 queue and registry objects",
-    )
-    p_cleanup.add_argument("--execute", action="store_true", help="Delete objects; the default is a dry run")
-    p_cleanup.add_argument("--yes", action="store_true", help="Skip the DELETE confirmation when used with --execute")
-    p_cleanup.set_defaults(func=cmd_cleanup_legacy)
     
     # Convert (local)
-    p_convert = subparsers.add_parser("convert", help="Convert a PDF file locally (offline)")
+    p_convert = subparsers.add_parser("convert", help="Convert a PDF locally with the Marker 1 + enrichment recipe into an MDAF")
     p_convert.add_argument("path", help="Path to the PDF file")
-    p_convert.add_argument("--output", "-o", help="Output directory (default: current_dir/filename)")
+    p_convert.add_argument("--output", "-o", help="Output .mdaf path (default: ./<stem>.mdaf)")
     p_convert.set_defaults(func=cmd_convert)
 
     # Hydrate local markdown/assets from completed conversions
@@ -2540,41 +1983,7 @@ def main():
     p_retry.add_argument("--reset-retries", action="store_true",
                          help="Reset retry counter to 0")
     p_retry.set_defaults(func=cmd_retry)
-    
-    # Janitor
-    p_janitor = subparsers.add_parser("janitor", help="Run janitor to recover stale jobs")
-    p_janitor.add_argument("--dry-run", action="store_true", help="Don't make changes")
-    p_janitor.add_argument("--verbose", "-v", action="store_true", help="Show all jobs")
-    p_janitor.set_defaults(func=cmd_janitor)
-    
-    # Worker
-    p_worker = subparsers.add_parser("worker", help="Start a worker to process jobs")
-    p_worker.add_argument("--run-once", action="store_true", help="Process one job and exit")
-    p_worker.add_argument(
-        "--run-window",
-        action="append",
-        default=[],
-        help="Local-time run window HH:MM-HH:MM. May be repeated or comma-separated."
-    )
-    p_worker.add_argument(
-        "--abort-outside-window",
-        action="store_true",
-        help="Abort and requeue active conversions when a run window closes."
-    )
-    p_worker.add_argument(
-        "--isolate-conversion",
-        action="store_true",
-        help="Run marker conversion in a child process so native crashes do not kill the worker."
-    )
-    p_worker.add_argument(
-        "--coordinator-url",
-        help="Coordinator base URL. Can also be set with BLOBFORGE_COORDINATOR_URL."
-    )
-    p_worker.add_argument(
-        "--token",
-        help="Worker enrollment token created in the management UI. Can also be set with BLOBFORGE_COORDINATOR_TOKEN."
-    )
-    p_worker.set_defaults(func=cmd_worker)
+
 
     p_recipe_worker = subparsers.add_parser(
         "recipe-worker",
@@ -2655,9 +2064,6 @@ def main():
     p_workers.add_argument("--token", help="Worker or client API token")
     p_workers.set_defaults(func=cmd_workers)
     
-    # Test S3
-    p_test_s3 = subparsers.add_parser("test-s3", help="Test S3 endpoint capabilities")
-    p_test_s3.set_defaults(func=cmd_test_s3)
     
     # Watch
     p_watch = subparsers.add_parser("watch", help="Watch system status in real-time")

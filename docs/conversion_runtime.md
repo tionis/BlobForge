@@ -1,5 +1,10 @@
 # Conversion runtime compatibility
 
+> **Historical (2026-12-02):** this describes the removed legacy `blobforge
+> worker`. Marker now runs only in its pinned adapter environment
+> (`evaluators/marker1`) through `recipe-worker --provider marker`; run windows
+> are documented in [Linux worker setup](linux_worker_setup.md).
+
 BlobForge's production conversion contract is Marker 1.x. The `convert` and
 `all` extras require `marker-pdf>=1.10.2,<2`, and `uv.lock` currently resolves
 Marker 1.10.2 with Surya 0.17.1. Repository workers should be installed with:

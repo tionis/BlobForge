@@ -24,15 +24,11 @@ classifiers = [
 
 dependencies = [
     "blake3>=1.0.9",
-    "boto3>=1.28.0",
     "jsonschema>=4.26.0",
     "pypdf>=6.0",
 ]
 
 [project.optional-dependencies]
-convert = [
-    "marker-pdf>=1.10.2,<2",
-]
 metrics = [
     "psutil>=5.9.0",
 ]
@@ -46,7 +42,6 @@ dev = [
     "httpx>=0.28.1",
 ]
 all = [
-    "marker-pdf>=1.10.2,<2",
     "psutil>=5.9.0",
     "xattr>=1.0.0",
     "fastapi>=0.141.1",
@@ -77,8 +72,9 @@ build-backend = "hatchling.build"
 packages = ["blobforge"]
 
 # Keep the universal lockfile above the patched version for every supported
-# Python/platform resolution. Pillow is an override because marker-pdf 1.10.2
-# still caps it below the first patched release.
+# Python/platform resolution. Marker, torch and Pillow now live only in the
+# adapter environment (evaluators/marker1), which carries its own Pillow
+# override; these entries guard any future direct dependency.
 [tool.uv]
 constraint-dependencies = [
     "cryptography>=48.0.1",

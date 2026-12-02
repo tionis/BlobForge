@@ -17,8 +17,8 @@ uv pip install -e .
 
 # Install with optional dependencies
 uv pip install -e ".[metrics]"      # For psutil system metrics
-uv pip install -e ".[convert]"      # For marker-pdf conversion
 uv pip install -e ".[all]"          # All optional dependencies
+uv sync --project evaluators/marker1 # Marker 1 adapter env (local conversion)
 
 # Install as a CLI tool
 uv tool install .
@@ -37,6 +37,16 @@ uv sync
 The virtual environment is located at `.venv/` and should be activated automatically by uv or can be activated manually with `source .venv/bin/activate`.
 
 ## Findings
+
+- **2026-12-02:** The legacy worker, S3 client, janitor, Bunny coordinator
+  (`bunny/`) and S3 configuration are deleted. Every conversion now runs
+  through `recipe-worker` and publishes MDAF; `:worker` runs the Marker 1 +
+  `pdf-enrichment/v1` composite and `convert` writes the same MDAF locally.
+  Marker, torch and Pillow resolve only in `evaluators/marker1/uv.lock`, so
+  dependency floors are checked across every shipped lock. The composite
+  recipe had never run through its declared command (its adapter could not
+  import `blobforge` from its own venv): an "assigned" recipe is not proof of
+  a runnable one, so run each recipe end to end before relying on it.
 
 - **2026-12-02:** The shared MDAF builder now rejects a mapping that starts
   after its line's block markup (`#`, `>`, list marker) when no other mapping

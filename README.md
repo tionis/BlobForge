@@ -5,7 +5,7 @@
 The new self-hosted backend uses **SQLite** for coordination and a **local
 directory** for source and artifact storage. It runs as a conventional Python
 service and ships with a rootless-friendly Podman Quadlet deployment. The
-former Bunny/S3 backend remains only as a migration source during cutover.
+former Bunny/S3 backend and its legacy worker have been removed.
 
 ## 🚀 Key Features
 
@@ -91,20 +91,18 @@ Install the CLI tool using [uv](https://docs.astral.sh/uv/):
 # Install globally as a tool
 uv tool install .
 
-# Or install with PDF conversion support
-uv tool install ".[convert]"
-
 # Verify installation
 blobforge --help
 ```
 
 ### Option C: pip
 
-Requires Python 3.10+ and system dependencies for PDF conversion (`tesseract-ocr`, `ghostscript`). Python 3.9 is no longer supported because the compatible legacy Marker dependency branch retains known-vulnerable packages.
+Requires Python 3.10+. Local conversion runs Marker in its own locked
+environment and needs Poppler `pdftotext` 25.03.0:
 
 ```bash
-# Install the project with PDF conversion support
-uv sync --extra convert
+uv sync
+uv sync --project evaluators/marker1
 ```
 
 ## 💻 Usage (CLI)
@@ -166,40 +164,24 @@ blobforge ingest ./library --dry-run
 
 ### 2. Start a Worker
 
-Workers automatically find jobs, lock them, process them, and upload results.
-Worker IDs are persistent (based on machine fingerprint) so cleanup works across restarts.
-Worker startup validates the optional Marker conversion runtime before it
-contacts the coordinator. A base-only checkout therefore exits without
-claiming work; run `uv sync --extra convert` before starting a native worker.
-BlobForge currently constrains production workers to Marker 1.x because Marker
-2 uses a materially different VLM conversion pipeline and external inference
-server. See [Conversion runtime compatibility](docs/conversion_runtime.md).
-Completed archives also record exact runtime provenance and are keyed by a
-stable conversion recipe, allowing future Marker generations to coexist for
-A/B evaluation without overwriting current results. See
-[Recipe-aware conversion provenance](docs/conversion_provenance.md).
+`recipe-worker` runs one exact conversion recipe in an isolated adapter
+process, validates the MDAF it produces, and publishes it through
+coordinator-signed transfers. It only claims jobs assigned to its recipe.
 
 ```bash
-# Start a worker (runs continuously)
-blobforge worker
+# Local Marker 1 + pdf-enrichment/v1 (what the :worker image runs)
+blobforge recipe-worker --provider marker
 
-# Process one job and exit
-blobforge worker --run-once
+# Only claim work at night; cancel and release a running job when the window closes
+blobforge recipe-worker --provider marker --run-window 22:00-06:00 --abort-outside-window
 
-# Preview without making changes
-blobforge worker --dry-run
-
-# Only acquire work during local nighttime hours
-blobforge worker --run-window 22:00-06:00
-
-# Requeue active conversion when the window closes
-blobforge worker --run-window 22:00-06:00 --abort-outside-window
-
-# Run marker in a child process so native crashes do not kill the worker
-blobforge worker --isolate-conversion
+# Hosted providers need explicit rights confirmation and spend caps
+blobforge recipe-worker --provider mistral --confirm-api-rights --max-pages 20 --max-cost-usd 0.05
 ```
 
-*Run multiple instances on any number of machines to scale horizontally.*
+See [Linux worker setup](docs/linux_worker_setup.md) for the container
+installer and run-window semantics. On `SIGINT`/`SIGTERM` the worker cancels
+the adapter, releases its lease without consuming a retry, and deregisters.
 
 ### 3. Inspect and Select Conversion Artifacts
 
@@ -231,30 +213,6 @@ blobforge request-conversion <document-hash> <recipe-digest>
 The coordinator URL and admin token can be supplied through
 `BLOBFORGE_COORDINATOR_URL` / `BLOBFORGE_COORDINATOR_TOKEN` or the commands'
 `--coordinator-url` / `--token` options.
-
-When using the Bunny coordinator, the management console shows live macro-stage
-progress and any Marker/tqdm counters reported by the worker. Stage changes are
-published promptly rather than waiting for the full heartbeat interval. Failed
-and dead jobs have a **Failures** action with per-attempt worker, stage,
-exception type, diagnostics, and traceback; this history remains available
-after a retry.
-
-**Run window behavior**
-- `--run-window HH:MM-HH:MM` uses the worker machine's local time.
-- The option may be repeated or comma-separated, for example `--run-window 06:00-08:00,22:00-23:30`.
-- Outside configured windows, workers stay idle and do not acquire new jobs.
-- Outside-window idle sleep lasts until the next configured opening window; workers do not poll every few seconds while waiting.
-- The coordinator records the worker as `suspended` with its condition and next eligible timestamp. Periodic heartbeats stop until it resumes.
-- By default, active jobs finish even if the window closes.
-- With `--abort-outside-window`, active conversion is interrupted at the window boundary, requeued, and unlocked.
-- `--abort-outside-window` automatically enables isolated conversion so the parent worker can kill the conversion child at the boundary.
-- `--isolate-conversion` can also be used by itself to contain native marker/PyTorch crashes; it reloads marker models per job.
-
-**Graceful shutdown behavior**
-- On `SIGINT`/`SIGTERM` (and platform-available `SIGHUP`/`SIGQUIT`), workers perform graceful shutdown.
-- If a job is active, the worker requeues it immediately and releases the processing lock before deregistration.
-- This avoids waiting for stale-lock timeout in normal restart/deploy workflows.
-- Uncatchable termination (`SIGKILL`, hard OOM kill) still relies on startup cleanup + janitor stale recovery.
 
 ### 3. Monitor Status
 
@@ -308,14 +266,15 @@ blobforge workers -v
 
 ### 6. Offline Conversion
 
-Convert a PDF locally without using the distributed queue. Useful for testing or single-file processing.
+Convert one PDF locally with the Marker 1 + enrichment recipe, without the
+coordinator. The result is a validated MDAF.
 
 ```bash
-# Convert a file (outputs to ./filename/)
+# Writes ./document.mdaf
 blobforge convert document.pdf
 
-# Convert to specific directory
-blobforge convert document.pdf --output ./results/
+# Choose the output path
+blobforge convert document.pdf --output ./results/document.mdaf
 ```
 
 ### 7. Hydrate Existing PDFs
@@ -377,19 +336,6 @@ Discovery is PDF-anchored, so unrelated Markdown/assets are not touched. A
 TextPack is validated before its source Markdown and assets are removed. Reverse
 conversion validates the archive before restoring Markdown/assets and only
 removes the TextPack after the restoration succeeds.
-
-### 8. Remove legacy coordination objects
-
-After confirming the Bunny coordinator contains the full backlog, preview and
-then remove the obsolete S3 queue and registry trees:
-
-```bash
-blobforge cleanup-legacy
-blobforge cleanup-legacy --execute
-```
-
-The command never touches `store/raw/`, `store/out/`, or
-`backups/coordinator/`.
 
 ## ⚙️ Configuration
 

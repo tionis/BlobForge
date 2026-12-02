@@ -1,16 +1,11 @@
 """
 BlobForge Configuration
 
-Configuration is split into two categories:
-1. Local config (env vars) - Required for S3 connectivity, cannot be stored in S3
-2. Runtime config - Bunny coordinator, with local defaults before connection
-
-Local env vars (BLOBFORGE_S3_*):
-- BLOBFORGE_S3_BUCKET, BLOBFORGE_S3_PREFIX, BLOBFORGE_S3_REGION
-- BLOBFORGE_S3_ACCESS_KEY_ID, BLOBFORGE_S3_SECRET_ACCESS_KEY, BLOBFORGE_S3_ENDPOINT_URL
+Local env vars:
+- BLOBFORGE_COORDINATOR_URL, BLOBFORGE_COORDINATOR_TOKEN
 - BLOBFORGE_WORKER_ID, BLOBFORGE_LOG_LEVEL
 
-Runtime config (stored in Bunny Database and fetched through the coordinator):
+Runtime config (fetched from the coordinator, with local defaults):
 - max_retries, heartbeat_interval, stale_timeout_minutes, conversion_timeout
 """
 import os
@@ -19,7 +14,7 @@ import socket
 import logging
 import time
 import platform
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 
 from .utils import utc_now_iso
 
@@ -35,30 +30,11 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # =============================================================================
-# S3 Connection Configuration (Local - required for connectivity)
+# Coordinator connection
 # =============================================================================
-S3_BUCKET = os.getenv("BLOBFORGE_S3_BUCKET", "blobforge")
-S3_PREFIX = os.getenv("BLOBFORGE_S3_PREFIX", "pdf/")
-S3_REGION = os.getenv("BLOBFORGE_S3_REGION", "us-east-1")
-S3_ACCESS_KEY_ID = os.getenv("BLOBFORGE_S3_ACCESS_KEY_ID")
-S3_SECRET_ACCESS_KEY = os.getenv("BLOBFORGE_S3_SECRET_ACCESS_KEY")
-S3_ENDPOINT_URL = os.getenv("BLOBFORGE_S3_ENDPOINT_URL")
 COORDINATOR_URL = os.getenv("BLOBFORGE_COORDINATOR_URL", "").rstrip("/")
 COORDINATOR_TOKEN = os.getenv("BLOBFORGE_COORDINATOR_TOKEN", "")
 
-# Ensure trailing slash if prefix exists
-if S3_PREFIX and not S3_PREFIX.endswith("/"):
-    S3_PREFIX += "/"
-
-# S3 Path Prefixes (derived from S3_PREFIX)
-S3_PREFIX_RAW = f"{S3_PREFIX}store/raw"
-S3_PREFIX_TODO = f"{S3_PREFIX}queue/todo"
-S3_PREFIX_PROCESSING = f"{S3_PREFIX}queue/processing"
-S3_PREFIX_DONE = f"{S3_PREFIX}store/out"
-S3_PREFIX_FAILED = f"{S3_PREFIX}queue/failed"
-S3_PREFIX_DEAD = f"{S3_PREFIX}queue/dead"
-S3_PREFIX_REGISTRY = f"{S3_PREFIX}registry"
-S3_PREFIX_WORKERS = f"{S3_PREFIX}registry/workers"
 
 # =============================================================================
 # Static Configuration (not configurable remotely)
@@ -130,7 +106,6 @@ class RemoteConfig:
         "heartbeat_interval": 60,
         "stale_timeout_minutes": 15,
         "conversion_timeout": 3600,
-        "s3_supports_conditional_writes": True,  # Set False for providers like Hetzner Ceph
     }
     
     TTL_SECONDS = 3600  # 1 hour cache
@@ -198,17 +173,6 @@ def get_stale_timeout_minutes() -> int:
 
 def get_conversion_timeout() -> int:
     return _remote_config.get("conversion_timeout")
-
-def get_s3_supports_conditional_writes() -> bool:
-    """
-    Check if the S3 provider supports conditional writes.
-    Handles string values for backward compatibility with incorrectly saved configs.
-    """
-    value = _remote_config.get("s3_supports_conditional_writes")
-    # Handle string "False"/"True" from bad config saves
-    if isinstance(value, str):
-        return value.lower() not in ('false', 'no', '0', '')
-    return bool(value)
 
 def get_remote_config() -> Dict[str, Any]:
     return _remote_config.get_all()

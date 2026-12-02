@@ -28,8 +28,17 @@ SECURE_FLOORS = {
 }
 
 
-def locked_versions() -> dict[str, list[Version]]:
-    text = (ROOT / "uv.lock").read_text(encoding="utf-8")
+# Every environment BlobForge ships: the project itself and each adapter.
+LOCKS = (
+    "uv.lock",
+    "evaluators/marker1/uv.lock",
+    "evaluators/mistral/uv.lock",
+    "evaluators/datalab/uv.lock",
+)
+
+
+def locked_versions(lock: str = "uv.lock") -> dict[str, list[Version]]:
+    text = (ROOT / lock).read_text(encoding="utf-8")
     versions: dict[str, list[Version]] = {}
     for block in re.findall(r"\[\[package\]\]\n(.*?)(?=\n\[\[package\]\]|\Z)", text, re.DOTALL):
         name = re.search(r'^name = "([^"]+)"$', block, re.MULTILINE)
@@ -40,20 +49,29 @@ def locked_versions() -> dict[str, list[Version]]:
 
 
 def test_all_locked_resolutions_meet_security_floors():
-    versions = locked_versions()
-    for package, floor in SECURE_FLOORS.items():
-        assert package in versions, f"{package} is missing from uv.lock"
-        assert min(versions[package]) >= Version(floor), (
-            f"{package} retains vulnerable resolution(s): {versions[package]} < {floor}"
-        )
+    seen = set()
+    for lock in LOCKS:
+        versions = locked_versions(lock)
+        for package, floor in SECURE_FLOORS.items():
+            if package not in versions:
+                continue
+            seen.add(package)
+            assert min(versions[package]) >= Version(floor), (
+                f"{lock}: {package} retains vulnerable resolution(s): "
+                f"{versions[package]} < {floor}"
+            )
+    # A floor no lock uses is stale; drop it rather than keep a dead check.
+    assert seen == set(SECURE_FLOORS), sorted(set(SECURE_FLOORS) - seen)
 
 
-def test_marker_compatibility_override_is_explicit():
+def test_marker_lives_only_in_its_pinned_adapter_environment():
     pyproject_text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    adapter_text = (ROOT / "evaluators/marker1/pyproject.toml").read_text(encoding="utf-8")
     assert 'requires-python = ">=3.10"' in pyproject_text
-    assert '"pillow>=12.2.0"' in pyproject_text
-    assert pyproject_text.count('"marker-pdf>=1.10.2,<2"') == 2
-    assert all(version < Version("2") for version in locked_versions()["marker-pdf"])
+    assert "marker-pdf" not in pyproject_text
+    assert '"marker-pdf==1.10.2"' in adapter_text
+    assert '"pillow>=12.2.0"' in adapter_text
+    assert locked_versions("evaluators/marker1/uv.lock")["marker-pdf"] == [Version("1.10.2")]
 
 
 def test_release_and_container_provenance_are_wired():

@@ -1,5 +1,10 @@
 # Worker Run Windows
 
+> **Historical (2026-12-02):** this describes the removed legacy `blobforge
+> worker`. Marker now runs only in its pinned adapter environment
+> (`evaluators/marker1`) through `recipe-worker --provider marker`; run windows
+> are documented in [Linux worker setup](linux_worker_setup.md).
+
 ## Goal
 
 Allow a worker to limit CPU-intensive conversion work to local-time windows, for example overnight.
