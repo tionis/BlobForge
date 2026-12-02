@@ -431,10 +431,11 @@ view; detailed research tasks remain in the sections below.
   (2026-12-02) failed all 428 assigned jobs in about 40 minutes: the
   read-only image could not write Surya's model cache or Marker's font
   (fixed in `1c7b31f`, with a consecutive-failure pause in `f85432d`).
-  Repin Gandalf to the rebuilt worker and coordinator images, requeue the
-  428 failed jobs with retries reset, then check that a job completes with a
-  valid MDAF, peak memory stays near 14 GiB, and an 08:00 abort returns its
-  job to the queue without a retry.
+  Repinned (Gandalf `03ca2006`), deployed and requeued with retries reset
+  on 2026-12-03; the first job was claimed at 00:44 and is converting.
+  Remaining: check that a job completes with a valid MDAF, peak memory stays
+  near 14 GiB, and an 08:00 abort returns its job to the queue without a
+  retry.
 - [x] Show a run-window-suspended worker as suspended in coordinator
   availability. Done 2026-12-02 (`35fc574`); it also covers the
   consecutive-failure pause. Live once the coordinator is redeployed.

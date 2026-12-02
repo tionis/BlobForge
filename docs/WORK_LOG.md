@@ -4636,3 +4636,17 @@
   converted `assets/lorem.pdf` to `blake3:a602cb24…`, identical to the local
   run. Models (3.3 GiB) are now cached in `/var/cache/blobforge-marker`.
 - Full suite: 432 passed.
+
+## 2026-12-03 — Marker fix deployed and queue requeued
+
+- Gandalf `03ca2006` pins coordinator `sha256:dbe9528a…` and Marker worker
+  `sha256:628a69e0…` (both from `df47785`); hosted workers unchanged. The
+  push needed two rebases over unrelated commits.
+- Deploying from a Gandalf worktree needs the ignored `.vault-password`
+  linked in from the main checkout.
+- Citadel: coordinator healthy on the new image. Enterprise: worker
+  registered at 00:43 and now logs to the journal.
+- Requeued all 428 failed jobs (all recipe `blake3:8f299a92…`, retry 1,
+  all `EROFS`) with `reset_retries`; all returned `todo`, retry 0.
+- The worker claimed its first job at 00:44 and converted past the point
+  where every job had failed, at 13.3 GB RSS; availability `working`.
