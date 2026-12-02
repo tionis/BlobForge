@@ -92,7 +92,8 @@ their safety semantics are documented in `docs/management_console.md`.
 ## Podman Quadlet deployment
 
 The server image is `ghcr.io/tionis/blobforge:latest`. The local Marker 1 +
-enrichment worker is `:worker` and the hosted API worker is `:worker-hosted`. Copy the examples from `deploy/quadlet/`
+enrichment worker is `:latest-worker` and the hosted API worker is
+`:latest-worker-hosted`; each also has a `<commit>-worker[-hosted]` tag. Copy the examples from `deploy/quadlet/`
 to `/etc/containers/systemd/` for a system service or
 `~/.config/containers/systemd/` for a rootless user. Copy the environment
 example to `/etc/blobforge/blobforge.env`, replace every token, and restrict it

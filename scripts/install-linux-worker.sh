@@ -12,7 +12,7 @@ usage() {
 Usage: install-linux-worker.sh --coordinator-url URL --token bfw_TOKEN [options]
 
 Options:
-  --image IMAGE                 Override the worker image (default ghcr.io/tionis/blobforge:worker)
+  --image IMAGE                 Override the worker image (default ghcr.io/tionis/blobforge:latest-worker)
   --run-window HH:MM-HH:MM     Restrict conversion work to a local-time window
   --abort-outside-window       Cancel the running job and release it when the window closes
   -h, --help                   Show this help
@@ -49,7 +49,7 @@ if [[ $abort_outside_window == 1 && -z $run_window ]]; then
 fi
 
 if [[ -z $image ]]; then
-  image="ghcr.io/tionis/blobforge:worker"
+  image="ghcr.io/tionis/blobforge:latest-worker"
 fi
 
 if command -v podman >/dev/null 2>&1; then

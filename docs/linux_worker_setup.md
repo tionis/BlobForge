@@ -1,7 +1,7 @@
 # Linux Worker Setup
 
 BlobForge publishes a local conversion worker image at
-`ghcr.io/tionis/blobforge:worker` (amd64 and arm64, CPU only). It runs
+`ghcr.io/tionis/blobforge:latest-worker` (amd64 and arm64, CPU only). It runs
 `blobforge recipe-worker --provider marker`, the exact-recipe worker for the
 Marker 1.10.2 + `pdf-enrichment/v1` composite recipe, and publishes validated
 MDAF artifacts. The coordinator assigns that recipe explicitly; the worker
@@ -29,7 +29,7 @@ chmod +x install-linux-worker.sh
 The installer:
 
 1. Selects Podman first, then Docker.
-2. Pulls `ghcr.io/tionis/blobforge:worker` (override with `--image`; pin a
+2. Pulls `ghcr.io/tionis/blobforge:latest-worker` (override with `--image`; pin a
    SHA tag to avoid following a moving tag).
 3. Stores the coordinator URL and token in `~/.config/blobforge/worker.env`
    with mode `0600`.
@@ -93,7 +93,7 @@ chmod 600 ~/.config/blobforge/worker.env
 podman run --rm --name blobforge-worker \
   --env-file ~/.config/blobforge/worker.env \
   -v ~/.cache/blobforge:/var/cache/blobforge \
-  ghcr.io/tionis/blobforge:worker \
+  ghcr.io/tionis/blobforge:latest-worker \
   recipe-worker --provider marker --run-window 22:00-06:00
 ```
 
