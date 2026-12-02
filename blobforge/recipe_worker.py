@@ -92,6 +92,9 @@ class RecipeWorker:
         reprocessor: Callable[..., ReprocessResult] = reprocess_mdaf,
         schedule: WorkerSchedule | None = None,
         window_poll_seconds: float = 1.0,
+        failure_threshold: int = 3,
+        failure_backoff_seconds: float = 900.0,
+        failure_backoff_max_seconds: float = 14_400.0,
     ):
         if not recipes:
             raise ValueError("at least one recipe is required")
@@ -99,6 +102,8 @@ class RecipeWorker:
             raise ValueError("heartbeat_interval must be positive")
         if timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
+        if failure_threshold < 1:
+            raise ValueError("failure_threshold must be at least 1")
         by_digest = {recipe.recipe_digest: recipe for recipe in recipes}
         if len(by_digest) != len(recipes):
             raise ValueError("recipe digests must be unique")
@@ -117,6 +122,16 @@ class RecipeWorker:
         # the run window closes; the worker keeps running in the second case.
         self.job_cancel = threading.Event()
         self.window_closed = threading.Event()
+        # A host fault (a read-only cache, a missing model) fails every job
+        # within seconds; without a pause one night can turn the whole queue
+        # into failed jobs. After this many consecutive failures the worker
+        # stops claiming for a doubling, capped pause, and one further
+        # failure after the pause pauses it again.
+        self.failure_threshold = failure_threshold
+        self.failure_backoff_seconds = failure_backoff_seconds
+        self.failure_backoff_max_seconds = failure_backoff_max_seconds
+        self.consecutive_failures = 0
+        self.failure_pauses = 0
 
     @property
     def capabilities(self) -> list[dict]:
@@ -149,6 +164,12 @@ class RecipeWorker:
         )
         if job is None:
             return JobOutcome(claimed=False)
+        logger.info(
+            "Claimed %s (%s, recipe %s)",
+            job.get("hash"),
+            job.get("original_name") or "unnamed",
+            str((job.get("capability") or {}).get("recipe_digest") or job.get("recipe_digest") or "")[:19],
+        )
         self.job_cancel.clear()
         self.window_closed.clear()
         finished = threading.Event()
@@ -410,6 +431,7 @@ class RecipeWorker:
                     },
                     metrics={"elapsed_seconds": elapsed_seconds},
                 )
+            logger.info("Completed %s in %.0f s", source_key, elapsed_seconds)
             return JobOutcome(True, source_key, digest, True)
         except Exception as exc:
             if quota_reservation_id and not quota_settled:
@@ -500,10 +522,59 @@ class RecipeWorker:
                 logger.error(
                     "Could not report failed lease %s: %s", source_key, report_error
                 )
+            logger.warning("Job %s failed: %s", source_key, str(exc)[-2000:])
             return JobOutcome(True, source_key, digest, False, str(exc))
+
+    def _record_outcome(self, outcome: JobOutcome) -> float:
+        """Track consecutive failures; return how long to pause claiming."""
+        if not outcome.claimed or outcome.deferred or outcome.success is None:
+            return 0.0
+        if outcome.success:
+            self.consecutive_failures = 0
+            self.failure_pauses = 0
+            return 0.0
+        self.consecutive_failures += 1
+        if self.consecutive_failures < self.failure_threshold:
+            return 0.0
+        pause = min(
+            self.failure_backoff_seconds * (2 ** self.failure_pauses),
+            self.failure_backoff_max_seconds,
+        )
+        self.failure_pauses += 1
+        return pause
+
+    def _pause_after_failures(self, worker_id: str, pause: float) -> None:
+        until = int((time.time() + pause) * 1000)
+        logger.error(
+            "%d consecutive jobs failed; pausing claims for %.0f s. Check the "
+            "worker host: repeated fast failures usually mean a host fault, "
+            "not bad inputs.",
+            self.consecutive_failures,
+            pause,
+        )
+        try:
+            self.coordinator.worker_heartbeat(
+                worker_id,
+                current_job=None,
+                metrics={
+                    "stage": "suspended",
+                    "reason": "consecutive_failures",
+                    "failures": self.consecutive_failures,
+                    "until": until,
+                },
+            )
+        except Exception as exc:
+            logger.error("Could not report the failure pause: %s", exc)
+        self.stop_event.wait(pause)
 
     def run(self, *, run_once: bool = False, idle_sleep: float = 10.0) -> int:
         worker_id = self.register()
+        logger.info(
+            "Registered %s with %s%s",
+            worker_id,
+            ", ".join(recipe.backend for recipe in self.recipes.values()),
+            f"; run window {self.schedule.describe()}" if self.schedule else "",
+        )
         previous_handlers: dict[int, object] = {}
         if threading.current_thread() is threading.main_thread():
             for signum in (signal.SIGINT, signal.SIGTERM):
@@ -528,6 +599,10 @@ class RecipeWorker:
                 outcome = self.process_once()
                 if run_once and outcome.claimed:
                     return 0 if outcome.success or outcome.deferred else 1
+                pause = self._record_outcome(outcome)
+                if pause > 0:
+                    self._pause_after_failures(worker_id, pause)
+                    continue
                 if outcome.deferred:
                     if run_once:
                         return 0

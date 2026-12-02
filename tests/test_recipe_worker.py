@@ -494,3 +494,64 @@ def test_hosted_worker_returns_deferred_outcome_without_failure():
     )
     assert worker.run(run_once=True) == 0
     assert coordinator.failed == []
+
+
+def test_consecutive_failures_pause_claims_and_report_suspension():
+    recipe = _recipe("pdf-v1", "application/pdf")
+    jobs = [_job(f"job-{index}", recipe, "application/pdf") for index in range(6)]
+
+    class PausingCoordinator(FakeCoordinator):
+        def __init__(self, jobs):
+            super().__init__(jobs)
+            self.worker_beats = []
+
+        def worker_heartbeat(self, *args, **kwargs):
+            self.worker_beats.append(kwargs.get("metrics") or {})
+
+    coordinator = PausingCoordinator(jobs)
+
+    def fail(*args, **kwargs):
+        raise OSError(30, "Read-only file system", "/app/.cache")
+
+    worker = RecipeWorker(
+        coordinator,
+        [recipe],
+        converter=fail,
+        heartbeat_interval=3600,
+        failure_threshold=3,
+        failure_backoff_seconds=60,
+    )
+    pauses = []
+
+    def pause(worker_id, seconds):
+        pauses.append(seconds)
+        coordinator.worker_heartbeat(worker_id, current_job=None, metrics={
+            "stage": "suspended", "reason": "consecutive_failures",
+            "failures": worker.consecutive_failures,
+        })
+        if len(pauses) == 2:
+            worker.stop_event.set()
+
+    worker._pause_after_failures = pause
+    assert worker.run(idle_sleep=0) == 0
+    # Three failures trip the first pause; one more failure trips a doubled one.
+    assert [key for key, _ in coordinator.failed] == ["job-0", "job-1", "job-2", "job-3"]
+    assert pauses == [60, 120]
+    assert coordinator.worker_beats[-1]["reason"] == "consecutive_failures"
+
+
+def test_success_resets_the_consecutive_failure_count():
+    recipe = _recipe("pdf-v1", "application/pdf")
+    worker = RecipeWorker(FakeCoordinator([]), [recipe], failure_threshold=2,
+                          failure_backoff_seconds=60)
+    from blobforge.recipe_worker import JobOutcome
+
+    failed = JobOutcome(True, "a", "pdf-v1", False, "boom")
+    assert worker._record_outcome(failed) == 0
+    assert worker._record_outcome(JobOutcome(True, "b", "pdf-v1", True)) == 0
+    assert worker._record_outcome(failed) == 0
+    assert worker._record_outcome(failed) == 60
+    # Deferred work and empty polls neither count nor reset.
+    assert worker._record_outcome(JobOutcome(False)) == 0
+    assert worker._record_outcome(JobOutcome(True, "c", "pdf-v1", None, deferred=True)) == 0
+    assert worker._record_outcome(failed) == 120

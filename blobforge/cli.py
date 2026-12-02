@@ -10,6 +10,7 @@ Commands:
 - recipe-worker: Run an exact-recipe conversion worker
 - serve: Run the self-hosted coordinator
 """
+import logging
 import os
 import mimetypes
 import secrets
@@ -1085,6 +1086,11 @@ def cmd_recipe_worker(args):
 def _run_recipe_worker(args, coordinator_url, coordinator_token, recipes):
     from .recipe_worker import RecipeWorker
     from .worker_schedule import WorkerSchedule
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
 
     if args.abort_outside_window and not args.run_window:
         print("Error: --abort-outside-window requires --run-window")
