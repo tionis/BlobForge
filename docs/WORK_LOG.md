@@ -4521,3 +4521,15 @@
   candidate only for books that must avoid hosted processing), and a check of
   Mistral wiki-v10 heading levels on stat-block pages.
 - Conclusion: no further runtime evaluation is planned now.
+
+## 2026-12-02: Builder rejects spans that drop block markup
+
+- `build_mdaf` now refuses a source-map mapping that starts after its line's
+  `#`, `>` or list marker unless another mapping covers that marker.
+  Continuation spans later on a mapped line remain allowed.
+- Audit before the change: of 31 local MDAFs (all converters, the
+  evaluation and review packages), only the four pre-fix Unlimited-OCR-2
+  packages violate it; their `mdaf-v2` replacements pass. Legacy migration,
+  enrichment and Mistral normalization spans all start at line starts.
+- Tests: four rejected prefixes plus an accepted continuation case; the full
+  suite passes (504).

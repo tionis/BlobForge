@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import bisect
 import mimetypes
 import os
+import re
 import tempfile
 import unicodedata
 import zipfile
@@ -59,6 +61,42 @@ def _validate_member_path(path: str) -> None:
         raise ValueError(f"non-normalized MDAF member path: {path!r}")
     if len(pure.parts[0]) == 2 and pure.parts[0][1:] == ":":
         raise ValueError(f"Windows drive path is forbidden: {path!r}")
+
+
+_BLOCK_MARKUP = re.compile(rb"[ \t]*(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+|\d{1,9}[.)][ \t]+)+")
+
+
+def _check_block_markup(text: bytes, mappings: Iterable[Mapping[str, Any]]) -> None:
+    """Reject a mapping that starts after its line's block markup.
+
+    A span starting just after a line's ``#``, ``>`` or list marker, with no
+    other mapping covering that marker, drops the markup from every consumer
+    that rebuilds text from spans (Unlimited-OCR-2's heading bug). A span
+    starting mid-line after another mapped span is a continuation and is fine.
+    """
+    spans = sorted(
+        (item["document"]["start"], item["document"]["end"])
+        for item in mappings
+        if "document" in item
+    )
+    starts = [start for start, _ in spans]
+    reach: list[int] = []
+    for _, end in spans:
+        reach.append(max(end, reach[-1]) if reach else end)
+    for start, _ in spans:
+        line_start = text.rfind(b"\n", 0, start) + 1
+        if line_start == start:
+            continue
+        if not _BLOCK_MARKUP.fullmatch(text, line_start, start):
+            continue
+        before = bisect.bisect_left(starts, start)
+        if before and reach[before - 1] > line_start:
+            continue
+        line = text[line_start:text.find(b"\n", start) if b"\n" in text[start:] else len(text)]
+        raise ValueError(
+            f"source-map span at byte {start} excludes its line's block markup: "
+            f"{line[:60].decode('utf-8', 'replace')!r}"
+        )
 
 
 def _member_media_type(path: str) -> str:
@@ -156,6 +194,7 @@ def build_mdaf(
         source_map_value["document_digest"] = text_digest
         source_map_value.setdefault("mappings", [])
         source_map_value.setdefault("references", [])
+        _check_block_markup(text_bytes, source_map_value["mappings"])
         if page_labels:
             source_map_value["page_labels"] = {
                 source_id: [dict(item) for item in ranges]

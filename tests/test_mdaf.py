@@ -194,3 +194,52 @@ def test_validate_rejects_unknown_activity_input(tmp_path):
     )
     with pytest.raises(ValueError, match="unknown activity input"):
         validate_mdaf(result.path)
+
+
+def _mapping(start, end):
+    return {
+        "document": {"start": start, "end": end},
+        "source": {
+            "source_id": "document",
+            "selectors": [{"type": "interval", "unit": "page", "start": 0, "end": 1}],
+        },
+        "confidence": 1,
+        "method": "dev.tionis.blobforge/test",
+    }
+
+
+def _build_with_mappings(tmp_path, text, mappings):
+    return build_mdaf(
+        tmp_path / "result.mdaf",
+        text=text,
+        sources=[MdafSource(id="document", media_type="application/pdf", digest="blake3:" + "0" * 64)],
+        activities=[
+            activity(
+                activity_id="activity:extract",
+                kind="document-extraction",
+                tools=[{"name": "test-extractor", "version": "1.0.0"}],
+                inputs=["source:document"],
+                outputs=["text.md", "source-map.json", "provenance.json"],
+                parameters={},
+            )
+        ],
+        producer={"name": "blobforge", "version": "0.4.0"},
+        source_map={"mappings": mappings, "references": []},
+    )
+
+
+@pytest.mark.parametrize("prefix", ["## ", "> ", "- ", "12. "])
+def test_build_rejects_span_excluding_block_markup(tmp_path, prefix):
+    text = f"{prefix}Title\n"
+    with pytest.raises(ValueError, match="excludes its line's block markup"):
+        _build_with_mappings(tmp_path, text, [_mapping(len(prefix), len(text) - 1)])
+
+
+def test_build_accepts_markup_inclusive_and_continuation_spans(tmp_path):
+    text = "## Title words\n\nBody\n"
+    split = text.index("words")
+    _build_with_mappings(
+        tmp_path,
+        text,
+        [_mapping(0, split - 1), _mapping(split, text.index("\n")), _mapping(text.index("Body"), len(text) - 1)],
+    )

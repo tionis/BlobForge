@@ -38,6 +38,11 @@ The virtual environment is located at `.venv/` and should be activated automatic
 
 ## Findings
 
+- **2026-12-02:** The shared MDAF builder now rejects a mapping that starts
+  after its line's block markup (`#`, `>`, list marker) when no other mapping
+  covers it. Schema validation cannot catch this: a heading span that omits
+  `# ` is still a valid span. Keep adapter span bugs failing at build time.
+
 - **2026-12-02:** Unlimited-OCR-2 on the authors' SGLang build (Colab L4)
   decodes about 11× faster than Transformers (109 tokens per second single
   stream). Batched page-local work reaches about 2,000 pages per hour, and
