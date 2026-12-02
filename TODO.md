@@ -428,8 +428,11 @@ view; detailed research tasks remain in the sections below.
   `recipe-worker --provider marker`; the legacy worker, S3 client, janitor,
   Bunny coordinator and their CLI commands are deleted.
 - [ ] Start a Marker recipe worker for the 431 raw legacy jobs assigned to
-  Marker 1 + `pdf-enrichment/v1`; none currently runs (CPU, ~1 large book at a
-  time per 32 GiB host). Push first so CI publishes the new `:worker` image.
+  Marker 1 + `pdf-enrichment/v1`. Gandalf `0efe6683` (unpushed) runs it on
+  Enterprise from 20:00 to 08:00 with abort, pinned to image
+  `sha256:47be62b5…` (`5a9a2b6-worker`), with an environment-managed token.
+  Push Gandalf, deploy Citadel `--tags blobforge`, then Enterprise
+  `clients.yml --tags blobforge_marker_worker`; confirm the first overnight job.
 - [x] Make `blobforge hydrate` and `preview` MDAF-native: validate `mdaf/v1`, read `text.md`,
   select an explicit/current recipe instead of newest-by-time, treat retained
   artifacts independently from mutable job state, and retain a deliberate

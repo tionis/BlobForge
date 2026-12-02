@@ -4584,3 +4584,19 @@
 - README, AGENTS install notes and dependency docs updated; the conversion
   runtime and legacy run-window docs are marked historical.
 - Full suite: 429 passed.
+
+## 2026-12-02 — Marker worker placement
+
+- Pushed BlobForge `5a9a2b6`; CI published `latest-worker` and
+  `5a9a2b6-worker` (no `:worker` tag exists). Fixed the installer and docs to
+  use `latest-worker` (`56846bd`).
+- Fixed the local `.env` coordinator URL (`blobforge.tionis.dev` has no DNS
+  record; the coordinator is `blobforge.tionis.net`).
+- The laptop is not a worker host. Gandalf `0efe6683` (local, unpushed) adds
+  `roles/blobforge/tasks/marker_worker.yml`: a digest-pinned, read-only Quadlet
+  on Enterprise with run window 20:00-08:00 and abort, `Timezone=local`,
+  CPU/IO weight 20, and a new vaulted `marker_worker_token` that Citadel's
+  coordinator now accepts as environment worker `enterprise-marker`. Dry runs
+  passed for both hosts and `gandalf-check` (default, config, generated)
+  passed.
+
