@@ -32,17 +32,27 @@ COPY --from=uv /uv /uvx /bin/
 WORKDIR /app
 COPY --from=builder /app /app
 
-# The adapter must import BlobForge and Marker from its own environment alone.
-RUN /app/evaluators/marker1/.venv/bin/python -I -c \
-    "import runpy; runpy.run_path('/app/evaluators/marker1/adapter.py', run_name='probe')" \
-    && pdftotext -v 2>&1 | grep -q 'version 25.03.0'
-
+# The worker runs with a read-only root filesystem, so every runtime download
+# must land in the cache volume. XDG_CACHE_HOME moves Surya's model cache
+# (platformdirs' user cache) there; HF and torch get theirs explicitly.
 ENV PATH="/app/.venv/bin:$PATH" \
     BLOBFORGE_BUILD_REVISION="${BLOBFORGE_BUILD_REVISION}" \
     PYTHONUNBUFFERED=1 \
     UV_CACHE_DIR=/tmp/uv-cache \
+    XDG_CACHE_HOME=/var/cache/blobforge \
     HF_HOME=/var/cache/blobforge/huggingface \
     TORCH_HOME=/var/cache/blobforge/torch
+
+# The adapter must import BlobForge and Marker from its own environment alone.
+# Marker fetches its rendering font into its own package directory on every
+# converter construction unless it exists, so fetch it here, while that
+# directory is still writable, and fail the build if any cache path would
+# resolve outside the volume.
+RUN /app/evaluators/marker1/.venv/bin/python -I -c \
+    "import runpy; runpy.run_path('/app/evaluators/marker1/adapter.py', run_name='probe')" \
+    && /app/evaluators/marker1/.venv/bin/python -I -c \
+    "import os; from marker.util import download_font; from marker.settings import settings; from surya.settings import settings as surya; download_font(); assert os.path.getsize(settings.FONT_PATH) > 0, settings.FONT_PATH; assert surya.MODEL_CACHE_DIR.startswith('/var/cache/blobforge/'), surya.MODEL_CACHE_DIR" \
+    && pdftotext -v 2>&1 | grep -q 'version 25.03.0'
 
 VOLUME ["/var/cache/blobforge"]
 ENTRYPOINT ["blobforge"]
