@@ -4599,4 +4599,13 @@
   coordinator now accepts as environment worker `enterprise-marker`. Dry runs
   passed for both hosts and `gandalf-check` (default, config, generated)
   passed.
+- Gandalf `0efe6683` and `834050e1` are pushed and deployed. Citadel's
+  coordinator restarted once and accepts `enterprise-marker`; the hosted
+  workers returned idle. The first Enterprise start crash-looped with
+  `Network is unreachable`: `blobforge.tionis.net` resolves only to a Tasadar
+  IPv6 address and the worker's Podman network was IPv4-only. An IPv6 network
+  reached the coordinator (probe: health 200); the old network was removed
+  once by hand because the Quadlet role does not rebuild existing networks.
+  The worker now runs, sends `suspended`/`run_window` heartbeats with the
+  host's CET clock, and holds no job until 20:00.
 

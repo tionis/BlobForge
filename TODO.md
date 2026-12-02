@@ -427,12 +427,14 @@ view; detailed research tasks remain in the sections below.
   generation/validation. Done 2026-12-02: the `:worker` image runs
   `recipe-worker --provider marker`; the legacy worker, S3 client, janitor,
   Bunny coordinator and their CLI commands are deleted.
-- [ ] Start a Marker recipe worker for the 431 raw legacy jobs assigned to
-  Marker 1 + `pdf-enrichment/v1`. Gandalf `0efe6683` (unpushed) runs it on
-  Enterprise from 20:00 to 08:00 with abort, pinned to image
-  `sha256:47be62b5…` (`5a9a2b6-worker`), with an environment-managed token.
-  Push Gandalf, deploy Citadel `--tags blobforge`, then Enterprise
-  `clients.yml --tags blobforge_marker_worker`; confirm the first overnight job.
+- [ ] Confirm the first overnight Marker job on Enterprise. Gandalf
+  `0efe6683`/`834050e1` deploy worker `enterprise-marker` (image
+  `5a9a2b6-worker`, 20:00-08:00 with abort); it registered and is suspended.
+- [ ] Show a run-window-suspended worker as suspended in coordinator
+  availability: it currently reports "accepting" although its heartbeat
+  metrics carry `stage: suspended`.
+- [ ] Coordinator names such as `blobforge.tionis.net` resolve only to overlay
+  IPv6: any containerized worker needs an IPv6-enabled Podman network.
 - [x] Make `blobforge hydrate` and `preview` MDAF-native: validate `mdaf/v1`, read `text.md`,
   select an explicit/current recipe instead of newest-by-time, treat retained
   artifacts independently from mutable job state, and retain a deliberate
