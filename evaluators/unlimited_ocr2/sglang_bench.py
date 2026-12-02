@@ -78,6 +78,46 @@ def server_args(model_dir: Path, profile: str) -> list[str]:
 
 
 PROFILES = ["readme", "half", "no-cuda-graph"]
+OOM_MARKERS = ("out of memory", "OutOfMemoryError", "CUDA_ERROR_OUT_OF_MEMORY", "Not enough memory")
+FAILURE_MARKERS = ("Scheduler hit an exception", "Initialization failed")
+
+
+def server_env() -> dict[str, str]:
+    """README environment plus a PATH that reaches the venv's tools and CUDA_HOME's nvcc.
+
+    FlashInfer compiles some kernels on first use with ``ninja`` and ``nvcc``,
+    both found through PATH; ``python -I`` does not activate the virtualenv.
+    """
+    env = dict(SERVER_ENV)
+    cuda_home = os.environ.get("CUDA_HOME")
+    path = [str(Path(sys.executable).parent)]
+    if cuda_home:
+        env["CUDA_HOME"] = cuda_home
+        path.append(str(Path(cuda_home) / "bin"))
+    env["PATH"] = os.pathsep.join([*path, os.environ.get("PATH", "")])
+    return env
+
+
+def preflight(allow_below_sm80: bool) -> dict[str, Any]:
+    """Fail in seconds, not after a 30-minute startup timeout."""
+    import shutil
+
+    env = server_env()
+    found = {tool: shutil.which(tool, path=env["PATH"]) for tool in ("ninja", "nvcc")}
+    missing = [tool for tool, where in found.items() if not where]
+    if missing:
+        raise SystemExit(f"not on the server PATH: {missing}; FlashInfer's JIT needs both "
+                         "(set CUDA_HOME to a CUDA 13 toolkit)")
+    nvcc = subprocess.run([found["nvcc"], "--version"], capture_output=True, text=True).stdout
+    if "release 13." not in nvcc:
+        raise SystemExit(f"nvcc is not CUDA 13 (the wheel's torch/FlashInfer are cu13):\n{nvcc}")
+    gpu = subprocess.run(["nvidia-smi", "--query-gpu=name,compute_cap,memory.total", "--format=csv,noheader"],
+                         capture_output=True, text=True, check=True).stdout.strip().splitlines()[0]
+    capability = float(gpu.split(",")[1])
+    if capability < 8.0 and not allow_below_sm80:
+        raise SystemExit(f"GPU {gpu!r} has no BF16 (needs compute capability 8.0+, e.g. A100 or L4); "
+                         "SGLang would silently run float16, which is neither the model's dtype nor comparable")
+    return {"gpu": gpu, "ninja": found["ninja"], "nvcc": nvcc.strip().splitlines()[-1]}
 
 
 def http_json(path: str, timeout: float = 5.0) -> Any:
@@ -95,13 +135,19 @@ def launch(model_dir: Path, run_dir: Path, profiles: list[str], startup_timeout:
     for profile in profiles:
         log = run_dir / f"server-{profile}.log"
         cmd = [sys.executable, "-m", "sglang.launch_server", *server_args(model_dir, profile)]
-        (run_dir / f"server-{profile}.cmd.json").write_text(json.dumps({"cmd": cmd, "env": SERVER_ENV}, indent=2))
+        env = server_env()
+        (run_dir / f"server-{profile}.cmd.json").write_text(json.dumps({"cmd": cmd, "env": env}, indent=2))
         print(f"starting SGLang ({profile}); log: {log}", flush=True)
         stream = log.open("wb")
         proc = subprocess.Popen(cmd, stdout=stream, stderr=subprocess.STDOUT,
-                                env={**os.environ, **SERVER_ENV}, start_new_session=True)
+                                env={**os.environ, **env}, start_new_session=True)
         deadline = time.monotonic() + startup_timeout
+        failed = False
         while time.monotonic() < deadline and proc.poll() is None:
+            stream.flush()
+            if any(marker in log.read_text("utf-8", "replace") for marker in FAILURE_MARKERS):
+                failed = True
+                break
             try:
                 if requests.get(SERVER_URL + "/health", timeout=5).status_code == 200:
                     print(f"server ready ({profile}) after {startup_timeout - (deadline - time.monotonic()):.0f}s",
@@ -111,8 +157,12 @@ def launch(model_dir: Path, run_dir: Path, profiles: list[str], startup_timeout:
                 pass
             time.sleep(5)
         stop(proc)
-        tail = log.read_bytes()[-3000:].decode("utf-8", "replace")
-        print(f"profile {profile} failed to start (exit {proc.returncode}); log tail:\n{tail}", flush=True)
+        text = log.read_text("utf-8", "replace")
+        print(f"profile {profile} failed to start (exit {proc.returncode}, "
+              f"{'error in log' if failed else 'exited or timed out'}); log tail:\n{text[-3000:]}", flush=True)
+        if not any(marker in text for marker in OOM_MARKERS):
+            raise SystemExit(f"SGLang failed for a reason other than memory; lighter profiles would not help. "
+                             f"See {log}")
     raise SystemExit("SGLang did not start with any profile; see server-*.log")
 
 
@@ -274,7 +324,7 @@ def environment(profile: str) -> dict[str, Any]:
     record = r.environment_record()
     record["packages"] = {d.metadata["Name"]: d.version for d in metadata.distributions()}
     record["runtime"] = {"engine": "sglang-custom", "wheel": WHEEL, "wheel_sha256": WHEEL_SHA256,
-                         "server_profile": profile, "server_env": SERVER_ENV}
+                         "server_profile": profile, "server_env": server_env()}
     return record
 
 
@@ -290,9 +340,14 @@ def main() -> None:
     parser.add_argument("--profile", choices=PROFILES, help="start with this server profile")
     parser.add_argument("--startup-timeout", type=float, default=1800)
     parser.add_argument("--no-launch", action="store_true", help="use a server already listening on the port")
+    parser.add_argument("--allow-below-sm80", action="store_true",
+                        help="permit a GPU without BF16 (results are then float16 and not comparable)")
     args = parser.parse_args()
 
     r.verify_model(args.model_dir)
+    checks = None if args.no_launch else preflight(args.allow_below_sm80)
+    if checks:
+        print("preflight:", json.dumps(checks), flush=True)
     plan = json.loads(args.plan.read_text(encoding="utf-8"))
     run_dir = args.out / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     run_dir.mkdir(parents=True)
@@ -313,6 +368,8 @@ def main() -> None:
     if mismatches:
         raise SystemExit(f"rasters differ from the Transformers run: {mismatches}")
     r.write_json(run_dir / "rendered.json", rendered)
+    if checks:
+        r.write_json(run_dir / "preflight.json", checks)
 
     def page_job(source: str, page: int, copy: int | None = None) -> dict[str, Any]:
         suffix = f"-c{copy}" if copy is not None else ""

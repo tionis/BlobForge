@@ -94,6 +94,14 @@ page guard and the n-gram processor inside the server, so guard interventions
 are not observed here. A request that does not finish with `stop`, or whose
 `<PAGE>` count is wrong, is flagged.
 
+Before launching, a preflight check refuses a GPU without BF16 (compute
+capability below 8.0, such as a T4) and requires `ninja` and a CUDA 13
+`nvcc` on the server's `PATH`. FlashInfer compiles some kernels on first use,
+and `python -I` does not activate the virtualenv; the notebook installs NVIDIA's
+CUDA 13.0 toolkit and sets `CUDA_HOME`. The script tries a lighter server
+setting only after an out-of-memory failure. It stops waiting as soon as the
+server log reports a failed start.
+
 ## Model code review
 
 All snapshot files are pinned by SHA-256, and the runner refuses unreviewed

@@ -4459,3 +4459,26 @@
   utilization, and caches raw outputs for a local quality comparison.
 - Verified locally against a mock streaming server under Python 3.10. Staged
   the upload under `.blobforge-migration/colab-upload/blobforge-uocr2/`.
+
+## 2026-12-02: First SGLang attempt failed; benchmark hardened
+
+- The first Colab attempt, two runs kept under
+  `unlimited-ocr2-colab-canary/sglang/sglang/`, produced no measurement:
+  - Colab assigned a Tesla T4 (sm75), so SGLang fell back to float16.
+  - All three server settings then failed identically. FlashInfer's
+    first-use kernel compile (`rmsnorm`) could not find `ninja`: the
+    virtualenv's `bin/` was not on `PATH`, because the script runs under
+    `python -I`.
+  - The no-CUDA-graph attempt then hung in warm-up until the 30-minute
+    timeout.
+- Fixes in `sglang_bench.py`:
+  - the server `PATH` now starts with the venv's `bin/` and `CUDA_HOME/bin`;
+  - a preflight check requires compute capability 8.0+ (an
+    `--allow-below-sm80` override records that results are not comparable),
+    plus `ninja` and a CUDA 13 `nvcc`;
+  - startup is abandoned as soon as the log reports a scheduler or
+    initialization failure;
+  - lighter settings are tried only after an out-of-memory failure.
+- Notebook fixes: it asserts a BF16 GPU in its first cell, installs NVIDIA's
+  `cuda-toolkit-13-0` and exports `CUDA_HOME`.
+- Tested the preflight with stand-in tools and re-ran the mock-server test.
