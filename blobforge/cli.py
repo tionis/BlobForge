@@ -1291,13 +1291,23 @@ def cmd_worker(args):
 
 def cmd_recipe_worker(args):
     """Start the exact-recipe, isolated MDAF worker."""
-    from .recipe_runtime import datalab_wiki_v1_recipe, mistral_wiki_v3_recipe, mistral_wiki_v4_recipe, mistral_wiki_v5_recipe, mistral_wiki_v6_recipe, mistral_wiki_v7_recipe, mistral_wiki_v8_recipe, mistral_wiki_v9_recipe, mistral_wiki_v10_recipe
+    from .recipe_runtime import datalab_wiki_v1_recipe, marker1_enriched_v1_recipe, mistral_wiki_v3_recipe, mistral_wiki_v4_recipe, mistral_wiki_v5_recipe, mistral_wiki_v6_recipe, mistral_wiki_v7_recipe, mistral_wiki_v8_recipe, mistral_wiki_v9_recipe, mistral_wiki_v10_recipe
     from .recipe_worker import RecipeWorker
 
     coordinator_url = args.coordinator_url or os.getenv("BLOBFORGE_COORDINATOR_URL", "")
     coordinator_token = args.token or os.getenv("BLOBFORGE_COORDINATOR_TOKEN", "")
     if not coordinator_url or not coordinator_token:
         print("Error: a coordinator URL and enrolled worker token are required")
+        return 1
+    if args.provider == "marker":
+        try:
+            recipes = [marker1_enriched_v1_recipe()]
+        except (OSError, ValueError) as exc:
+            print(f"Error: {exc}")
+            return 1
+        return _run_recipe_worker(args, coordinator_url, coordinator_token, recipes)
+    if args.max_pages is None or args.max_cost_usd is None:
+        print("Error: hosted recipe workers require --max-pages and --max-cost-usd")
         return 1
     if not args.confirm_api_rights:
         print("Error: hosted recipe workers require --confirm-api-rights")
@@ -1328,6 +1338,12 @@ def cmd_recipe_worker(args):
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"Error: {exc}")
         return 1
+    return _run_recipe_worker(args, coordinator_url, coordinator_token, recipes)
+
+
+def _run_recipe_worker(args, coordinator_url, coordinator_token, recipes):
+    from .recipe_worker import RecipeWorker
+
     worker = RecipeWorker(
         CoordinatorClient(coordinator_url, coordinator_token),
         recipes,
@@ -2555,12 +2571,13 @@ def main():
     p_recipe_worker.add_argument("--mistral-recipe", choices=["v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10"], default="v10",
                                  help="Mistral post-processing release (default: v9, bounded contents hierarchy)")
     p_recipe_worker.add_argument(
-        "--provider", choices=("mistral", "datalab"), default="mistral"
+        "--provider", choices=("mistral", "datalab", "marker"), default="mistral",
+        help="Hosted provider, or `marker` for the local Marker 1 + enrichment recipe",
     )
     p_recipe_worker.add_argument("--coordinator-url")
     p_recipe_worker.add_argument("--token")
-    p_recipe_worker.add_argument("--max-pages", type=int, required=True)
-    p_recipe_worker.add_argument("--max-cost-usd", type=float, required=True)
+    p_recipe_worker.add_argument("--max-pages", type=int, help="Required for hosted providers")
+    p_recipe_worker.add_argument("--max-cost-usd", type=float, help="Required for hosted providers")
     p_recipe_worker.add_argument(
         "--billing-currency",
         default="USD",
