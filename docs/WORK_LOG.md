@@ -4650,3 +4650,25 @@
   all `EROFS`) with `reset_retries`; all returned `todo`, retry 0.
 - The worker claimed its first job at 00:44 and converted past the point
   where every job had failed, at 13.3 GB RSS; availability `working`.
+
+## 2026-12-03 — Dependabot triage and patching
+
+- 445 open alerts: 136 in shipped locks (root 27, Marker 93, Mistral 35+32,
+  Datalab 36+32 counting pyproject duplicates), the rest in the
+  evaluation-only docling, marker2 and unlimited_ocr2 environments.
+- Coordinator lock (`246f6d0`): Authlib 1.7.2 -> 1.9.11 (JWS/JWT forgery
+  fixes reachable through OIDC), joserfc 1.7.7/1.8.0, cryptography 51.0.0,
+  certifi 2026.11.20, pypdf 7.2.0. Floors raised in `pyproject.toml`.
+- Hosted adapters: pypdf pin 6.14.2 -> 6.21.4 (page counting of source PDFs),
+  certifi, urllib3 2.8.0, opentelemetry-api 1.45.3.
+- Marker adapter: Pillow 13.0.0, filelock 4.3.2, pyasn1 0.6.5, Soup Sieve
+  4.1.4, urllib3 2.8.0, certifi, setuptools, virtualenv. `requires-python`
+  raised to >=3.12 (the image's version) so no older split keeps vulnerable
+  resolutions. `lorem.pdf` converted to the same MDAF
+  (`blake3:a602cb24...`) as before the upgrade.
+- Recipe JSON pins none of these packages, so all recipe digests are unchanged.
+- Transformers (65, 66, 67, 239, 272) and Torch (68) stay; fixes need
+  Transformers 5 / Torch 2.13, which Surya 0.17.1 and the CUDA 12 fleet cannot
+  take. Documented as not used; dismiss after deployment.
+- Full suite: 432 passed.
+

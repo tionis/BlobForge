@@ -1,5 +1,13 @@
 # TODO List
 
+- [x] Patch the December 2026 Dependabot alerts in every shipped lock
+  (coordinator, Marker, Mistral, Datalab); `lorem.pdf` reproduces its MDAF.
+- [ ] Deploy the patched images (coordinator, `:worker`, hosted worker), then
+  dismiss Marker alerts 65, 66, 67, 239, 272 (Transformers) and 68 (Torch) as
+  `not_used` per `docs/dependency_security.md`.
+- [ ] Patch the evaluation-only locks (docling, marker2, unlimited_ocr2) when
+  they are next used; they hold most of the remaining alerts.
+
 - [ ] Decide how recipes publish PDF page labels (MDAF `page_labels`): a new
   extraction major that reads them during conversion, or retained native
   evidence so post-processing can add them without re-reading the PDF
