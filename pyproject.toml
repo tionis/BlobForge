@@ -25,7 +25,7 @@ classifiers = [
 dependencies = [
     "blake3>=1.0.9",
     "jsonschema>=4.26.0",
-    "pypdf>=6.0",
+    "pypdf>=6.21.4",
 ]
 
 [project.optional-dependencies]
@@ -46,12 +46,12 @@ all = [
     "xattr>=1.0.0",
     "fastapi>=0.141.1",
     "uvicorn>=0.52.4",
-    "authlib>=1.6.5",
+    "authlib>=1.9.1",
     "httpx>=0.28.1",
     "itsdangerous>=2.2.0",
 ]
 server = [
-    "authlib>=1.6.5",
+    "authlib>=1.9.1",
     "fastapi>=0.141.1",
     "httpx>=0.28.1",
     "itsdangerous>=2.2.0",
@@ -77,9 +77,11 @@ packages = ["blobforge"]
 # override; these entries guard any future direct dependency.
 [tool.uv]
 constraint-dependencies = [
-    "cryptography>=48.0.1",
+    "certifi>=2026.10.18",
+    "cryptography>=50.0.0",
     "filelock>=3.20.3",
     "idna>=3.15",
+    "joserfc>=1.7.6",
     "pyasn1>=0.6.3",
     "pydantic-settings>=2.14.2",
     "pygments>=2.20.0",
