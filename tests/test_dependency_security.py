@@ -11,20 +11,27 @@ ROOT = Path(__file__).resolve().parents[1]
 # advisory. Alerts whose vulnerable code is not used by BlobForge are documented
 # in docs/dependency_security.md and excluded from the floor check.
 SECURE_FLOORS = {
-    "cryptography": "48.0.1",
-    "filelock": "3.20.3",
+    "authlib": "1.9.1",
+    "certifi": "2026.10.18",
+    "cryptography": "50.0.0",
+    "filelock": "4.2.1",
     "idna": "3.15",
-    "pillow": "12.2.0",
-    "pyasn1": "0.6.3",
+    "joserfc": "1.7.6",
+    "opentelemetry-api": "1.45.2",
+    "pillow": "13.0.0",
+    "pyasn1": "0.6.5",
     "pydantic-settings": "2.14.2",
     "pygments": "2.20.0",
+    "pypdf": "6.21.4",
     "pytest": "9.0.3",
     "python-dotenv": "1.2.2",
     "requests": "2.33.0",
     "scikit-learn": "1.5.0",
-    "soupsieve": "2.8.4",
+    "setuptools": "84.1.0",
+    "soupsieve": "4.0.0",
     "torch": "2.10.0",
-    "urllib3": "2.7.0",
+    "urllib3": "2.8.0",
+    "virtualenv": "21.14.9",
 }
 
 
@@ -70,7 +77,7 @@ def test_marker_lives_only_in_its_pinned_adapter_environment():
     assert 'requires-python = ">=3.10"' in pyproject_text
     assert "marker-pdf" not in pyproject_text
     assert '"marker-pdf==1.10.2"' in adapter_text
-    assert '"pillow>=12.2.0"' in adapter_text
+    assert '"pillow>=13.0.0"' in adapter_text
     assert locked_versions("evaluators/marker1/uv.lock")["marker-pdf"] == [Version("1.10.2")]
 
 
