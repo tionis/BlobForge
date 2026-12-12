@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import signal
 import subprocess
@@ -36,6 +37,8 @@ from .contract import (
     ConversionRequest,
     load_bundle,
 )
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -155,25 +158,35 @@ def _run_adapter(
         env=_adapter_environment(environment),
         start_new_session=os.name == "posix",
     )
-    while True:
-        if cancel_event is not None and cancel_event.is_set():
-            stdout, stderr = _terminate_adapter(process)
-            raise AdapterCancelled(
-                f"adapter cancelled during worker shutdown: {stderr[-4000:]}"
-            )
-        remaining = timeout_seconds - (time.monotonic() - started)
-        if remaining <= 0:
-            stdout, stderr = _terminate_adapter(process)
-            raise subprocess.TimeoutExpired(
-                list(command), timeout_seconds, output=stdout, stderr=stderr
-            )
-        try:
-            stdout, stderr = process.communicate(timeout=min(0.25, remaining))
-            return subprocess.CompletedProcess(
-                list(command), process.returncode, stdout, stderr
-            )
-        except subprocess.TimeoutExpired:
-            continue
+    try:
+        while True:
+            if cancel_event is not None and cancel_event.is_set():
+                stdout, stderr = _terminate_adapter(process)
+                raise AdapterCancelled(
+                    f"adapter cancelled during worker shutdown: {stderr[-4000:]}"
+                )
+            remaining = timeout_seconds - (time.monotonic() - started)
+            if remaining <= 0:
+                stdout, stderr = _terminate_adapter(process)
+                raise subprocess.TimeoutExpired(
+                    list(command), timeout_seconds, output=stdout, stderr=stderr
+                )
+            try:
+                stdout, stderr = process.communicate(timeout=min(0.25, remaining))
+                return subprocess.CompletedProcess(
+                    list(command), process.returncode, stdout, stderr
+                )
+            except subprocess.TimeoutExpired:
+                continue
+    finally:
+        # Any other way out of the loop (an error reading the adapter's output,
+        # an interrupt) must not leave the adapter running: the worker would
+        # claim its next job beside it, and Marker holds gigabytes per job.
+        if process.poll() is None:
+            try:
+                _terminate_adapter(process)
+            except Exception:
+                logger.exception("Could not stop adapter process %s", process.pid)
 
 
 def probe_provider(

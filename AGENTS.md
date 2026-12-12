@@ -38,6 +38,14 @@ The virtual environment is located at `.venv/` and should be activated automatic
 
 ## Findings
 
+- **2026-12-12:** On Enterprise the Marker worker left one adapter per night
+  running past the 08:00 window close (two at once, 20 GiB and a full swap),
+  while the worker itself went back to waiting. `_run_adapter` stopped the
+  adapter only on cancel and timeout; any other exception out of its wait loop
+  abandoned the process group. It now stops the adapter on every exit. The
+  exact exception was not captured (no root journal access); check the
+  worker's journal around 08:00 if adapters outlive a window again.
+
 - **2026-12-02:** The first unattended Marker night failed all 428
   assigned jobs in 40 minutes on `EROFS`: the worker image's read-only root
   had no writable model cache. Earlier end-to-end runs used a writable home,

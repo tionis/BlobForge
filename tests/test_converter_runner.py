@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -53,6 +54,39 @@ def test_converter_cancellation_terminates_isolated_adapter(tmp_path):
     with pytest.raises(ProcessLookupError):
         os.kill(pid, 0)
 
+
+
+@pytest.mark.skipif(os.name != "posix", reason="process-group cancellation is POSIX")
+def test_converter_error_while_waiting_stops_adapter(tmp_path, monkeypatch):
+    source = tmp_path / "source.pdf"
+    source.write_bytes(b"%PDF synthetic")
+    adapter = tmp_path / "slow-adapter.py"
+    pid_path = tmp_path / "adapter.pid"
+    adapter.write_text(
+        "import os,pathlib,time\n"
+        f"pathlib.Path({str(pid_path)!r}).write_text(str(os.getpid()))\n"
+        "time.sleep(30)\n",
+        encoding="utf-8",
+    )
+    real_communicate = subprocess.Popen.communicate
+    failed = []
+
+    def failing_communicate(self, input=None, timeout=None):
+        if timeout is not None and pid_path.exists() and not failed:
+            failed.append(True)
+            raise MemoryError("synthetic failure while reading adapter output")
+        return real_communicate(self, input=input, timeout=timeout)
+
+    monkeypatch.setattr(subprocess.Popen, "communicate", failing_communicate)
+    with pytest.raises(MemoryError):
+        run_converter(
+            [sys.executable, str(adapter)],
+            source,
+            tmp_path / "failed.mdaf",
+        )
+    pid = int(pid_path.read_text())
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)
 
 def test_failed_converter_retains_provider_attempt_before_temp_cleanup(tmp_path):
     source = tmp_path / "source.pdf"

@@ -4672,3 +4672,11 @@
   take. Documented as not used; dismiss after deployment.
 - Full suite: 432 passed.
 
+
+## 2026-12-12 - Stop leaked Marker adapters
+
+- Enterprise alerted nightly: adapters started at 20:00 on Dec 9 and Dec 11
+  were still running at 18:30 the next day beside an idle worker.
+- `_run_adapter` now stops the adapter's process group on any exit from its
+  wait loop; regression test `test_converter_error_while_waiting_stops_adapter`.
+- Full suite: 433 passed.
