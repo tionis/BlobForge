@@ -4680,3 +4680,15 @@
 - `_run_adapter` now stops the adapter's process group on any exit from its
   wait loop; regression test `test_converter_error_while_waiting_stops_adapter`.
 - Full suite: 433 passed.
+
+## 2026-12-12 - Dependabot follow-up
+
+- Gandalf runs images built after the December patches: coordinator and
+  hosted worker from `3dd86ef`, Marker worker from `c6a1a86`.
+- Alerts 65, 66, 67, 68, 239 and 272 were already dismissed as `not_used`.
+  Alert 64 (the Torch `torch.jit.script` advisory reported for
+  `evaluators/marker1/pyproject.toml`, the same as 68 for the lock) was still
+  open and is now dismissed with the same reason.
+- Every shipped lock is now free of open alerts. The 273 that remain are in
+  the evaluation-only docling, marker2 and unlimited_ocr2 environments, which
+  stay unpatched until they are next used.

@@ -2,9 +2,9 @@
 
 - [x] Patch the December 2026 Dependabot alerts in every shipped lock
   (coordinator, Marker, Mistral, Datalab); `lorem.pdf` reproduces its MDAF.
-- [ ] Deploy the patched images (coordinator, `:worker`, hosted worker), then
-  dismiss Marker alerts 65, 66, 67, 239, 272 (Transformers) and 68 (Torch) as
-  `not_used` per `docs/dependency_security.md`.
+- [x] Deploy the patched images (coordinator, `:worker`, hosted worker), then
+  dismiss Marker alerts 64, 65, 66, 67, 239, 272 (Transformers) and 68 (Torch)
+  as `not_used` per `docs/dependency_security.md`.
 - [ ] Patch the evaluation-only locks (docling, marker2, unlimited_ocr2) when
   they are next used; they hold most of the remaining alerts.
 
