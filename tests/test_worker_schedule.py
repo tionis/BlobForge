@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from blobforge.converters import AdapterCancelled, ConverterRunResult
+from blobforge.converters import AdapterCancelled, AdapterStillRunning, ConverterRunResult
 from blobforge.recipe_worker import RecipeWorker
 from blobforge.worker_schedule import WorkerSchedule
 from tests.test_recipe_worker import FakeCoordinator, _job, _recipe
@@ -70,6 +70,34 @@ def test_window_close_aborts_job_and_releases_lease_without_failure():
     assert coordinator.failed == []
     assert coordinator.released[0][1]["reason"] == "run window closed"
     assert not worker.stop_event.is_set()
+
+
+def test_surviving_adapter_keeps_lease_and_stops_worker():
+    recipe = _recipe("pdf-v1", "application/pdf")
+    coordinator = FakeCoordinator(
+        [_job("a", recipe, "application/pdf"), _job("b", recipe, "application/pdf")]
+    )
+    clock = Clock(5, 59)
+    started = threading.Event()
+
+    def convert(command, source, output, cancel_event, **kwargs):
+        started.set()
+        assert cancel_event.wait(5), "adapter was never cancelled"
+        raise AdapterStillRunning([392])
+
+    worker = RecipeWorker(
+        coordinator, [recipe], converter=convert, heartbeat_interval=3600,
+        schedule=WorkerSchedule.from_specs(["22:00-06:00"], abort_running=True, now_fn=clock),
+        window_poll_seconds=0.01,
+    )
+    threading.Thread(target=lambda: (started.wait(5), setattr(clock, "value", datetime(2026, 12, 2, 6, 1)))).start()
+    # The job must neither go back to the queue nor count as failed, and the
+    # worker must not claim job b beside the surviving adapter.
+    assert worker.run() == 1
+    assert coordinator.released == []
+    assert coordinator.failed == []
+    assert [job["hash"] for job in coordinator.jobs] == ["b"]
+    assert worker.orphaned_adapter.pids == (392,)
 
 
 def test_window_close_without_abort_lets_job_finish():

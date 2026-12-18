@@ -4692,3 +4692,26 @@
 - Every shipped lock is now free of open alerts. The 273 that remain are in
   the evaluation-only docling, marker2 and unlimited_ocr2 environments, which
   stay unpatched until they are next used.
+
+## 2026-12-18 - Reliable adapter cancel at run-window close
+
+- Gandalf reported that the Marker worker on Enterprise could not stop its
+  adapter at the 08:00 window close: `os.killpg` returned EPERM inside the
+  container (same UID throughout), the job was released anyway, and the next
+  night a second adapter ran beside the orphan until the host ran out of
+  memory (2026-12-17).
+- The runner now snapshots the adapter's process tree from `/proc` (PID plus
+  start time), sends SIGTERM to the group, the adapter and every descendant
+  separately, escalates to SIGKILL after `ADAPTER_STOP_GRACE_SECONDS` (10 s),
+  and raises `AdapterStillRunning` if anything survives. Signalling
+  descendants directly also covers `uv run`, which does not pass SIGKILL on to
+  its child.
+- On `AdapterStillRunning` the recipe worker neither releases nor fails the
+  job: it keeps the lease, stops claiming and exits with status 1, so the
+  container (or the unit's control group) ends the survivors before the lease
+  expires and the job is requeued.
+- Tests: EPERM from `killpg`, SIGTERM-ignoring adapter with a child outside
+  its group, survival of every signal, and the worker keeping the lease and
+  not claiming the next job. The three runner tests fail against the old
+  code. The EPERM cause itself is not reproduced here (no podman on the
+  sprite).

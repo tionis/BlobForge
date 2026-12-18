@@ -39,6 +39,8 @@ from .contract import (
 )
 
 logger = logging.getLogger(__name__)
+# How long an adapter gets to exit after SIGTERM, and again after SIGKILL.
+ADAPTER_STOP_GRACE_SECONDS = 10.0
 
 
 @dataclass(frozen=True)
@@ -66,6 +68,21 @@ class ProviderProbe:
 
 class AdapterCancelled(RuntimeError):
     """The worker requested termination of an isolated adapter subprocess."""
+
+
+class AdapterStillRunning(RuntimeError):
+    """An adapter, or a process it started, survived SIGKILL.
+
+    Its job must not be released or failed while it may still run: another
+    claim would start a second adapter beside it.
+    """
+
+    def __init__(self, pids: Sequence[int]):
+        super().__init__(
+            "adapter processes survived SIGTERM and SIGKILL: "
+            + ", ".join(str(pid) for pid in pids)
+        )
+        self.pids = tuple(pids)
 
 
 class ConverterExecutionError(RuntimeError):
@@ -123,23 +140,147 @@ def _adapter_environment(environment: Mapping[str, str] | None) -> dict[str, str
     return value
 
 
-def _terminate_adapter(process: subprocess.Popen[str]) -> tuple[str, str]:
+def _process_stat(pid: int) -> tuple[str, int, int] | None:
+    """Return (state, ppid, start time) from ``/proc``, or None if gone."""
+    try:
+        raw = Path(f"/proc/{pid}/stat").read_text(encoding="ascii", errors="replace")
+    except OSError:
+        return None
+    fields = raw[raw.rfind(")") + 2 :].split()
+    try:
+        return fields[0], int(fields[1]), int(fields[19])
+    except (IndexError, ValueError):
+        return None
+
+
+def _process_tree(root: int) -> dict[int, int]:
+    """Map the live descendants of ``root`` to their start times.
+
+    The start time guards against signalling a recycled PID later. Without
+    ``/proc`` (macOS) only the direct child can be tracked.
+    """
+    children: dict[int, list[tuple[int, int]]] = {}
+    try:
+        entries = os.listdir("/proc")
+    except OSError:
+        return {}
+    for entry in entries:
+        if not entry.isdigit():
+            continue
+        stat = _process_stat(int(entry))
+        if stat is not None and stat[0] not in {"Z", "X"}:
+            children.setdefault(stat[1], []).append((int(entry), stat[2]))
+    tree: dict[int, int] = {}
+    pending = [root]
+    while pending:
+        for pid, started in children.get(pending.pop(), []):
+            if pid not in tree:
+                tree[pid] = started
+                pending.append(pid)
+    return tree
+
+
+def _descendant_alive(pid: int, started: int) -> bool:
+    stat = _process_stat(pid)
+    return stat is not None and stat[2] == started and stat[0] not in {"Z", "X"}
+
+
+def _signal_adapter(
+    process: subprocess.Popen[str], descendants: Mapping[int, int], signum: int
+) -> None:
+    """Signal the adapter's process group, the adapter, and its descendants.
+
+    ``killpg`` alone is not enough: inside the Marker worker container it has
+    failed with EPERM while the same-UID adapter kept running, and ``uv run``
+    does not forward SIGKILL to the Python process it starts. Each target is
+    tried separately so one refusal does not spare the others.
+    """
     if process.poll() is None:
         try:
-            if os.name == "posix":
-                os.killpg(process.pid, signal.SIGTERM)
-            else:  # pragma: no cover - exercised by Windows workers.
-                process.terminate()
+            os.killpg(process.pid, signum)
         except ProcessLookupError:
             pass
+        except PermissionError as exc:
+            logger.warning(
+                "Could not signal adapter process group %s (%s); signalling "
+                "its processes directly",
+                process.pid,
+                exc,
+            )
+        try:
+            os.kill(process.pid, signum)
+        except ProcessLookupError:
+            pass
+        except PermissionError as exc:
+            logger.error("Could not signal adapter process %s: %s", process.pid, exc)
+    for pid, started in descendants.items():
+        if not _descendant_alive(pid, started):
+            continue
+        try:
+            os.kill(pid, signum)
+        except ProcessLookupError:
+            pass
+        except PermissionError as exc:
+            logger.error("Could not signal adapter descendant %s: %s", pid, exc)
+
+
+def _adapter_survivors(
+    process: subprocess.Popen[str], descendants: Mapping[int, int]
+) -> list[int]:
+    survivors = [process.pid] if process.poll() is None else []
+    survivors.extend(
+        pid for pid, started in descendants.items() if _descendant_alive(pid, started)
+    )
+    return survivors
+
+
+def _collect_output(
+    process: subprocess.Popen[str], timeout: float
+) -> tuple[str, str] | None:
     try:
-        return process.communicate(timeout=5)
+        return process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        if os.name == "posix":
-            os.killpg(process.pid, signal.SIGKILL)
-        else:  # pragma: no cover - exercised by Windows workers.
+        return None
+
+
+def _terminate_adapter(
+    process: subprocess.Popen[str],
+    grace_seconds: float | None = None,
+) -> tuple[str, str]:
+    """Stop the adapter and every process it started, or raise.
+
+    SIGTERM first, SIGKILL after the grace period, and ``AdapterStillRunning``
+    if anything survives SIGKILL: the caller must then keep the job's lease
+    rather than hand the job to a second adapter.
+    """
+    grace = ADAPTER_STOP_GRACE_SECONDS if grace_seconds is None else grace_seconds
+    if os.name != "posix":  # pragma: no cover - exercised by Windows workers.
+        process.terminate()
+        try:
+            return process.communicate(timeout=grace)
+        except subprocess.TimeoutExpired:
             process.kill()
-        return process.communicate()
+            return process.communicate()
+    descendants = _process_tree(process.pid)
+    _signal_adapter(process, descendants, signal.SIGTERM)
+    output = _collect_output(process, grace)
+    descendants.update(_process_tree(process.pid))
+    if output is None or _adapter_survivors(process, descendants):
+        _signal_adapter(process, descendants, signal.SIGKILL)
+        output = _collect_output(process, grace) or output
+        deadline = time.monotonic() + grace
+        while _adapter_survivors(process, descendants) and time.monotonic() < deadline:
+            time.sleep(0.05)
+    survivors = _adapter_survivors(process, descendants)
+    if survivors:
+        raise AdapterStillRunning(survivors)
+    if output is None:
+        # Everything is dead but the pipes stayed open; drop them.
+        for stream in (process.stdout, process.stderr):
+            if stream is not None:
+                stream.close()
+        return "", ""
+    return output
 
 
 def _run_adapter(
@@ -158,15 +299,18 @@ def _run_adapter(
         env=_adapter_environment(environment),
         start_new_session=os.name == "posix",
     )
+    stopping = False
     try:
         while True:
             if cancel_event is not None and cancel_event.is_set():
+                stopping = True
                 stdout, stderr = _terminate_adapter(process)
                 raise AdapterCancelled(
                     f"adapter cancelled during worker shutdown: {stderr[-4000:]}"
                 )
             remaining = timeout_seconds - (time.monotonic() - started)
             if remaining <= 0:
+                stopping = True
                 stdout, stderr = _terminate_adapter(process)
                 raise subprocess.TimeoutExpired(
                     list(command), timeout_seconds, output=stdout, stderr=stderr
@@ -182,11 +326,9 @@ def _run_adapter(
         # Any other way out of the loop (an error reading the adapter's output,
         # an interrupt) must not leave the adapter running: the worker would
         # claim its next job beside it, and Marker holds gigabytes per job.
-        if process.poll() is None:
-            try:
-                _terminate_adapter(process)
-            except Exception:
-                logger.exception("Could not stop adapter process %s", process.pid)
+        # A failed stop raises AdapterStillRunning over the original error.
+        if not stopping and process.poll() is None:
+            _terminate_adapter(process)
 
 
 def probe_provider(

@@ -16,6 +16,7 @@ from typing import Callable, Sequence
 
 from .converters import (
     AdapterCancelled,
+    AdapterStillRunning,
     ConverterExecutionError,
     ConverterRunResult,
     ProviderProbe,
@@ -122,6 +123,11 @@ class RecipeWorker:
         # the run window closes; the worker keeps running in the second case.
         self.job_cancel = threading.Event()
         self.window_closed = threading.Event()
+        # Set when an adapter survived SIGKILL. The worker then keeps the
+        # job's lease, stops claiming and exits non-zero: releasing would let
+        # the job start a second adapter beside the first, and exiting ends
+        # the survivors with the container (or the unit's control group).
+        self.orphaned_adapter: AdapterStillRunning | None = None
         # A host fault (a read-only cache, a missing model) fails every job
         # within seconds; without a pause one night can turn the whole queue
         # into failed jobs. After this many consecutive failures the worker
@@ -478,6 +484,16 @@ class RecipeWorker:
                         quota_reservation_id,
                         settlement_error,
                     )
+            if isinstance(exc, AdapterStillRunning):
+                logger.critical(
+                    "Job %s: %s. Keeping its lease and stopping the worker so "
+                    "the job is not claimed beside a running adapter.",
+                    source_key,
+                    exc,
+                )
+                self.orphaned_adapter = exc
+                self.stop_event.set()
+                return JobOutcome(True, source_key, digest, None, str(exc), True)
             shutdown_requested = (
                 isinstance(exc, AdapterCancelled)
                 or self.stop_event.is_set()
@@ -597,6 +613,8 @@ class RecipeWorker:
                     continue
                 self.coordinator.worker_heartbeat(worker_id, current_job=None)
                 outcome = self.process_once()
+                if self.orphaned_adapter is not None:
+                    return 1
                 if run_once and outcome.claimed:
                     return 0 if outcome.success or outcome.deferred else 1
                 pause = self._record_outcome(outcome)
@@ -617,4 +635,4 @@ class RecipeWorker:
             finally:
                 for signum, handler in previous_handlers.items():
                     signal.signal(signum, handler)
-        return 0
+        return 1 if self.orphaned_adapter is not None else 0

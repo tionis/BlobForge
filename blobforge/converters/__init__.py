@@ -3,6 +3,7 @@
 from .contract import CONTRACT, ConversionBundle, ConversionRequest, load_bundle
 from .runner import (
     AdapterCancelled,
+    AdapterStillRunning,
     ConverterExecutionError,
     ConverterRunResult,
     ProviderProbe,
@@ -13,6 +14,7 @@ from .runner import (
 __all__ = [
     "CONTRACT",
     "AdapterCancelled",
+    "AdapterStillRunning",
     "ConverterExecutionError",
     "ConversionBundle",
     "ConversionRequest",

@@ -55,6 +55,22 @@ Scheduled aborts use subprocess supervision:
 
 Normal conversion timeout still applies. In the default in-process mode it uses `SIGALRM` / `ITIMER_REAL` when supported. In isolated mode the parent process enforces the timeout around the child process.
 
+## Stopping recipe adapters
+
+`recipe-worker` runs each adapter as an isolated subprocess (for Marker,
+`uv run ... adapter.py`, which starts Python as its child). To cancel one, the
+runner records the adapter's process tree from `/proc`, sends SIGTERM to its
+process group, to the adapter and to every recorded descendant separately,
+and sends SIGKILL the same way after `ADAPTER_STOP_GRACE_SECONDS` (10 s).
+Signalling each process directly matters: inside the Marker container
+`killpg` has failed with EPERM, and `uv run` does not pass SIGKILL on.
+
+If any process survives SIGKILL the runner raises `AdapterStillRunning`. The
+worker then keeps the job's lease (it neither releases nor fails it), stops
+claiming and exits with status 1. Exiting ends the survivors with the
+container or the unit's control group; the job returns to the queue only when
+its lease expires, so it never runs beside a live adapter.
+
 ## Limitations
 
 - The schedule is local to the worker process; it is not stored in remote S3 config.

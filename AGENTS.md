@@ -38,6 +38,16 @@ The virtual environment is located at `.venv/` and should be activated automatic
 
 ## Findings
 
+- **2026-12-18:** `os.killpg` on the Marker adapter returned EPERM inside the
+  worker container although worker, `uv` and Python share UID 10001, so the
+  12-12 fix still left the adapter running and the job was requeued beside
+  it (OOM on Enterprise, 2026-12-17). The cause is not known. The runner no
+  longer relies on `killpg`: it signals the group, the adapter and each
+  descendant from a `/proc` snapshot, escalates to SIGKILL, and raises
+  `AdapterStillRunning` if anything survives; the worker then keeps the lease
+  and exits non-zero instead of releasing. `uv run` does not forward SIGKILL,
+  so killing only its PID orphans the Python child.
+
 - **2026-12-12:** On Enterprise the Marker worker left one adapter per night
   running past the 08:00 window close (two at once, 20 GiB and a full swap),
   while the worker itself went back to waiting. `_run_adapter` stopped the

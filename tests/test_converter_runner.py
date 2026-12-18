@@ -9,8 +9,10 @@ from pathlib import Path
 
 import pytest
 
+from blobforge.converters import runner as runner_module
 from blobforge.converters import (
     AdapterCancelled,
+    AdapterStillRunning,
     ConverterExecutionError,
     run_converter,
 )
@@ -87,6 +89,136 @@ def test_converter_error_while_waiting_stops_adapter(tmp_path, monkeypatch):
     pid = int(pid_path.read_text())
     with pytest.raises(ProcessLookupError):
         os.kill(pid, 0)
+
+def _uv_like_adapter(tmp_path, *, ignore_term: bool, own_group: bool):
+    """An adapter that, like ``uv run``, starts the real work as a child.
+
+    The child writes its PID and ignores SIGTERM when asked to, so only
+    SIGKILL ends it; ``own_group`` puts it outside the adapter's group.
+    """
+    child = tmp_path / "child.py"
+    child.write_text(
+        "import os,pathlib,signal,time\n"
+        + ("signal.signal(signal.SIGTERM, signal.SIG_IGN)\n" if ignore_term else "")
+        + f"pathlib.Path({str(tmp_path / 'child.pid')!r}).write_text(str(os.getpid()))\n"
+        "time.sleep(60)\n",
+        encoding="utf-8",
+    )
+    adapter = tmp_path / "adapter.py"
+    adapter.write_text(
+        "import pathlib,signal,subprocess,sys,time\n"
+        + ("signal.signal(signal.SIGTERM, signal.SIG_IGN)\n" if ignore_term else "")
+        + f"pathlib.Path({str(tmp_path / 'adapter.pid')!r}).write_text(str(__import__('os').getpid()))\n"
+        f"subprocess.run([sys.executable, {str(child)!r}], start_new_session={own_group})\n",
+        encoding="utf-8",
+    )
+    return adapter
+
+
+def _cancel_when_started(tmp_path):
+    cancel = threading.Event()
+
+    def request_stop():
+        deadline = time.monotonic() + 10
+        while not (tmp_path / "child.pid").exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        cancel.set()
+
+    threading.Thread(target=request_stop, daemon=True).start()
+    return cancel
+
+
+def _assert_gone(pid_path):
+    pid = int(pid_path.read_text())
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        try:
+            state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+        except OSError:
+            return
+        if state in {"Z", "X"}:
+            return
+        time.sleep(0.02)
+    raise AssertionError(f"process {pid} is still running")
+
+
+@pytest.mark.skipif(not Path("/proc/self/stat").exists(), reason="needs /proc")
+def test_cancel_falls_back_to_direct_signals_when_killpg_is_refused(tmp_path, monkeypatch):
+    """The Marker container answered killpg with EPERM; the adapter lived on."""
+    source = tmp_path / "source.pdf"
+    source.write_bytes(b"%PDF synthetic")
+    adapter = _uv_like_adapter(tmp_path, ignore_term=False, own_group=False)
+
+    def refuse(pgid, signum):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(runner_module.os, "killpg", refuse)
+    with pytest.raises(AdapterCancelled):
+        run_converter(
+            [sys.executable, str(adapter)],
+            source,
+            tmp_path / "cancelled.mdaf",
+            cancel_event=_cancel_when_started(tmp_path),
+        )
+    _assert_gone(tmp_path / "adapter.pid")
+    _assert_gone(tmp_path / "child.pid")
+
+
+@pytest.mark.skipif(not Path("/proc/self/stat").exists(), reason="needs /proc")
+def test_cancel_escalates_to_sigkill_for_the_whole_tree(tmp_path, monkeypatch):
+    """SIGTERM is ignored and the child left the group, as uv's child may."""
+    source = tmp_path / "source.pdf"
+    source.write_bytes(b"%PDF synthetic")
+    adapter = _uv_like_adapter(tmp_path, ignore_term=True, own_group=True)
+    monkeypatch.setattr(runner_module, "ADAPTER_STOP_GRACE_SECONDS", 0.5)
+    started = time.monotonic()
+    with pytest.raises(AdapterCancelled):
+        run_converter(
+            [sys.executable, str(adapter)],
+            source,
+            tmp_path / "cancelled.mdaf",
+            cancel_event=_cancel_when_started(tmp_path),
+        )
+    assert time.monotonic() - started < 8
+    _assert_gone(tmp_path / "adapter.pid")
+    _assert_gone(tmp_path / "child.pid")
+
+
+@pytest.mark.skipif(not Path("/proc/self/stat").exists(), reason="needs /proc")
+def test_cancel_fails_loudly_when_the_adapter_survives(tmp_path, monkeypatch):
+    source = tmp_path / "source.pdf"
+    source.write_bytes(b"%PDF synthetic")
+    adapter = _uv_like_adapter(tmp_path, ignore_term=False, own_group=False)
+    real_kill = os.kill
+
+    def refuse(pid, signum):
+        if signum == 0:
+            return real_kill(pid, signum)
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(runner_module, "ADAPTER_STOP_GRACE_SECONDS", 0.2)
+    monkeypatch.setattr(runner_module.os, "killpg", refuse)
+    monkeypatch.setattr(runner_module.os, "kill", refuse)
+    try:
+        with pytest.raises(AdapterStillRunning) as raised:
+            run_converter(
+                [sys.executable, str(adapter)],
+                source,
+                tmp_path / "cancelled.mdaf",
+                cancel_event=_cancel_when_started(tmp_path),
+            )
+        adapter_pid = int((tmp_path / "adapter.pid").read_text())
+        child_pid = int((tmp_path / "child.pid").read_text())
+        assert adapter_pid in raised.value.pids
+        assert child_pid in raised.value.pids
+    finally:
+        monkeypatch.undo()
+        for name in ("adapter.pid", "child.pid"):
+            try:
+                real_kill(int((tmp_path / name).read_text()), 9)
+            except (OSError, ValueError):
+                pass
+
 
 def test_failed_converter_retains_provider_attempt_before_temp_cleanup(tmp_path):
     source = tmp_path / "source.pdf"

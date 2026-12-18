@@ -1,5 +1,10 @@
 # TODO List
 
+- [x] Stop the Marker adapter reliably at run-window close (killpg EPERM
+  fallback, SIGKILL escalation, keep the lease if it survives).
+- [ ] Find why `killpg` returns EPERM inside the Marker worker container
+  (needs the deployed image under podman; the fallback no longer depends on it).
+
 - [x] Patch the December 2026 Dependabot alerts in every shipped lock
   (coordinator, Marker, Mistral, Datalab); `lorem.pdf` reproduces its MDAF.
 - [x] Deploy the patched images (coordinator, `:worker`, hosted worker), then
