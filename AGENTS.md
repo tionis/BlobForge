@@ -38,6 +38,21 @@ The virtual environment is located at `.venv/` and should be activated automatic
 
 ## Findings
 
+- **2026-12-20:** The `killpg` EPERM is AppArmor, not BlobForge (found by the
+  Gandalf agent on Enterprise). The adapter, exec'd through `uv`, runs with
+  the label `containers-default-0.62.2//&crun`: podman's default profile
+  stacked with Debian's `/etc/apparmor.d/crun`. `containers-default` allows
+  signals only to its own exact label, so the worker's signals (and its
+  `/proc` ptrace reads) to the stacked peer are denied:
+
+      apparmor="DENIED" operation="signal" profile="containers-default-0.62.2" comm="blobforge" requested_mask="send" signal=term peer="containers-default-0.62.2//&crun"
+      apparmor="DENIED" operation="ptrace" profile="containers-default-0.62.2" comm="blobforge" requested_mask="read" peer="containers-default-0.62.2//&crun"
+
+  The fix belongs to the host's container AppArmor setup (Gandalf), not the
+  code. The 12-18 fallback held at the 2026-12-20 08:00 close: the cancel
+  failed loudly, the worker kept the lease and exited 1, systemd restarted
+  it, and no orphan ran on.
+
 - **2026-12-18:** `os.killpg` on the Marker adapter returned EPERM inside the
   worker container although worker, `uv` and Python share UID 10001, so the
   12-12 fix still left the adapter running and the job was requeued beside

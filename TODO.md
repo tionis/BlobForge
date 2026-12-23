@@ -2,8 +2,9 @@
 
 - [x] Stop the Marker adapter reliably at run-window close (killpg EPERM
   fallback, SIGKILL escalation, keep the lease if it survives).
-- [ ] Find why `killpg` returns EPERM inside the Marker worker container
-  (needs the deployed image under podman; the fallback no longer depends on it).
+- [x] Find why `killpg` returns EPERM inside the Marker worker container:
+  AppArmor on the host, not BlobForge (AGENTS.md Findings, 2026-12-20). The
+  fix belongs to the host's container AppArmor setup (Gandalf).
 
 - [x] Patch the December 2026 Dependabot alerts in every shipped lock
   (coordinator, Marker, Mistral, Datalab); `lorem.pdf` reproduces its MDAF.

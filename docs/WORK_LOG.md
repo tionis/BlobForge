@@ -4715,3 +4715,16 @@
   not claiming the next job. The three runner tests fail against the old
   code. The EPERM cause itself is not reproduced here (no podman on the
   sprite).
+
+## 2026-12-23 - Close the killpg EPERM TODO
+
+- Recorded the cause the Gandalf agent found on 2026-12-20 (hub thread
+  01MA3EQNCHVHQA3N4KM6NTZMFP): AppArmor. The adapter runs under podman's
+  `containers-default-0.62.2` profile stacked with Debian's `crun` profile,
+  and `containers-default` allows signals and ptrace reads only to its own
+  exact label, so the worker's signals to the adapter are denied.
+- Added the audit lines to AGENTS.md Findings, corrected the stopping
+  section of `docs/worker_schedule.md`, and closed the TODO. No code change:
+  the fix belongs to the host's AppArmor setup (Gandalf), and the 12-18
+  fallback (keep the lease, exit 1) held at the 2026-12-20 close.
+

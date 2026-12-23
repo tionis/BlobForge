@@ -62,8 +62,12 @@ Normal conversion timeout still applies. In the default in-process mode it uses 
 runner records the adapter's process tree from `/proc`, sends SIGTERM to its
 process group, to the adapter and to every recorded descendant separately,
 and sends SIGKILL the same way after `ADAPTER_STOP_GRACE_SECONDS` (10 s).
-Signalling each process directly matters: inside the Marker container
-`killpg` has failed with EPERM, and `uv run` does not pass SIGKILL on.
+Signalling each process directly matters: `uv run` does not pass SIGKILL
+on. Inside the Marker container on Enterprise every signal to the adapter
+fails with EPERM, `killpg` included: AppArmor denies signals from podman's
+`containers-default` profile to the adapter, which runs under that profile
+stacked with Debian's `crun` profile (AGENTS.md Findings, 2026-12-20). That
+is for the host's AppArmor setup to fix; until then the case below applies.
 
 If any process survives SIGKILL the runner raises `AdapterStillRunning`. The
 worker then keeps the job's lease (it neither releases nor fails it), stops
