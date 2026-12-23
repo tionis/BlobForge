@@ -450,6 +450,12 @@ view; detailed research tasks remain in the sections below.
   Remaining: check that a job completes with a valid MDAF, peak memory stays
   near 14 GiB, and an 08:00 abort returns its job to the queue without a
   retry.
+- [ ] Let a Marker job continue on the next night: checkpoint finished page
+  ranges, or split large books into them. An aborted job starts over at 20:00,
+  so book `057fbf04…` was claimed seven times from 2026-12-15 to 12-20, never
+  finished, and hit the 16 GiB memory and 8 GiB swap caps. Gandalf turned the
+  worker off on 2026-12-23; it also needs the host's AppArmor fix (AGENTS.md
+  Findings, 2026-12-20) before it runs again.
 - [x] Show a run-window-suspended worker as suspended in coordinator
   availability. Done 2026-12-02 (`35fc574`); it also covers the
   consecutive-failure pause. Live once the coordinator is redeployed.
