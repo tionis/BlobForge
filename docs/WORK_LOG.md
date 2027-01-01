@@ -4759,3 +4759,14 @@
   over two runs), a benchmark script (its `--compare` mode tested on fixture
   Markdown), and a Colab notebook. Not run on a GPU: this sprite has no GPU
   and 7 GiB RAM, and the Colab run needs Eric's account. No real book used.
+
+## 2027-01-01 - Fold Eric's Phase 0 decisions into the drafts
+
+- Task `blobforge-phase0-prep` (Grimoire), follow-up. Replaced the open
+  questions in `docs/phase0_canonical_recipes.md`,
+  `docs/phase0_scoring_rubric.md` and `docs/phase0_adjudication_set.md` with
+  Eric's 17 decisions, marked "Approved by Eric, 2027-01-01".
+- Ticked the rubric box in `TODO.md` with the rubric version 1 file digest;
+  the recipe and adjudication boxes stay open with sub-items for the approved
+  follow-up (`-v2` recipes, API-rights proposal, selection tool, Tier A
+  labels, anchors in the review UI).

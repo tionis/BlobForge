@@ -1,7 +1,9 @@
 # Phase 0 Canonical Recipes
 
-Status: **Draft for review.** Eric approves or rejects it; the Phase 0
-checkbox in `TODO.md` stays open until then.
+Status: **Approved by Eric, 2027-01-01**, with the decisions recorded in
+"Decisions" at the end. The Phase 0 recipe checkbox in `TODO.md` is ticked
+once the approved `-v2` recipes are installed; until then the sections below
+remain the analysis the decisions were made on.
 
 Date: 2027-01-01
 
@@ -252,19 +254,25 @@ the alignment side is identical. v1 artifacts stay valid and selectable. The
 1,377 legacy enrichment derivatives are untouched: they come from
 `pdf-enrichment/v1`, not this composite.
 
-## Open decisions for Eric
+## Decisions (approved by Eric, 2027-01-01)
 
-1. Accept `pdf-enrichment-v1.json` unchanged as the canonical enrichment-only
-   recipe?
-2. Keep `marker-1.10.2-enriched-v1` as the canonical composite for the
-   evaluation as it is (mutable-alias warning and all), or first promote the
-   `-v2` revision with checksummed checkpoints and explicit settings?
-3. If `-v2`: CPU-only (float32) as the canonical device class, with any CUDA
-   variant as a separate recipe?
-4. Should a new recipe name its lock digest (so a lock bump forces a new
-   recipe digest), or keep locks as runtime provenance checked by
-   `uv sync --frozen`?
-5. Pin the worker base images (`python:3.12-slim`, `uv:latest`) by digest?
-6. Is Marker 2 (or Docling) meant to become a second canonical composite in
-   Phase 0, or only an evaluation candidate in Phase 2? This draft assumes
-   the latter.
+1. **Enrichment-only:** `pdf-enrichment-v1.json` is the canonical
+   enrichment-only recipe, unchanged.
+2. **Composite:** promote `marker-1.10.2-enriched-v2` before any Phase 3
+   evaluation: checksummed checkpoints (one model download to fill in the
+   digests) and every output-affecting setting passed explicitly. The frozen
+   `-v1` stays installed, valid and selectable.
+3. **Device class:** CUDA is the canonical composite device, with the
+   foundation model in bfloat16 and therefore an sm80+ GPU class (L4, A100;
+   a T4 computes float16 and cannot run it). CPU/float32 gets its own recipe
+   ID (working name `marker-1.10.2-cpu-enriched-v2`), evaluated separately
+   and never sharing a digest with the CUDA recipe.
+4. **Lock identity:** new recipes name the BLAKE3 digest of their uv lock, so
+   a lock bump forces a new recipe digest.
+5. **Base images:** the worker image pins `python:3.12-slim` and
+   `ghcr.io/astral-sh/uv` by digest.
+6. **Marker 2 and Docling** stay Phase 2 evaluation candidates; neither is a
+   canonical recipe now.
+
+The preparation of `-v2` (checkpoint digests, explicit settings, pinned
+images, lock digest) is tracked in `TODO.md`.

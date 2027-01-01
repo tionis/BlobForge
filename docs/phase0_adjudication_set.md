@@ -1,8 +1,9 @@
 # Phase 0 Adjudication Set Selection
 
-Status: **Draft for review.** This is the selection method only. No pages have
-been selected and no rulebook content appears here; the Phase 0 checkbox in
-`TODO.md` stays open.
+Status: **Method approved by Eric, 2027-01-01**, with the decisions recorded
+in "Decisions" at the end. No pages have been selected and no rulebook
+content appears here; the Phase 0 checkbox in `TODO.md` stays open until the
+set is selected and labelled.
 
 Date: 2027-01-01
 
@@ -168,7 +169,9 @@ Two tiers, so labelling cost stays bounded:
   row/column counts, assets, footnotes); the page's reading order as the
   sequence of Poppler block IDs. These support the structural metrics and
   the blinded rubric review.
-- **Tier B, about 60 development pages** (at least 5 per stratum 1-8): full
+- **Tier B, deferred** (decision 5): used only where Tier A cannot decide
+  between candidates. As drafted, about 60 development pages (at least 5 per
+  stratum 1-8): full
   normalised text, heading tree and table grids. Built by correcting Poppler's
   text, which is engine-neutral, not by correcting a candidate's output,
   because correcting a candidate biases the gold towards it.
@@ -197,16 +200,17 @@ the holdout, select pages and write the manifests. It reuses the Poppler
 extractor from `blobforge/enrichment`. It needs Eric's approval of this method
 first; it is not part of this draft.
 
-## Open decisions for Eric
+## Decisions (approved by Eric, 2027-01-01)
 
-1. Accept the book-level holdout of 5 documents in addition to the page-level
-   holdout?
-2. Accept about 6 + 2 pages per document (about 344 labelled pages), or a
-   different size?
-3. Accept the 70/30 hard/ordinary split and the stratum order?
-4. Who classifies API rights per document, and is the three-class scheme
-   right?
-5. Is Tier B (full transcription of about 60 pages) worth the labelling time
-   now, or should Phase 3 start with Tier A and the blinded rubric only?
-6. Should the out-of-scope scan-like pages be labelled at all now, or only
-   counted?
+1. **Holdout:** 5 whole documents held out, in addition to the page-level
+   holdout.
+2. **Size:** about 6 + 2 pages per document, about 344 labelled pages.
+3. **Split and strata:** 70/30 hard/ordinary, with the stratum order as
+   drafted.
+4. **API rights:** the three-class scheme; an agent proposes a class per
+   document and Eric confirms the list once. The proposal stays in the
+   ignored workspace; the repository records counts per class only.
+5. **Labels:** Phase 3 starts with Tier A labels and the blinded rubric;
+   Tier B transcription only where Tier A cannot decide between candidates.
+6. **Scan-like pages** (stratum 9) are counted and reported, not labelled
+   yet.

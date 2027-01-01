@@ -116,12 +116,28 @@ view; detailed research tasks remain in the sections below.
   alignment and new converter adapters.
 - [ ] Define canonical recipes for enrichment-only and composite conversion,
   including exact model/tool identities and output-affecting settings.
-  Draft for review: `docs/phase0_canonical_recipes.md`.
+  Approved by Eric 2027-01-01 (`docs/phase0_canonical_recipes.md`):
+  `pdf-enrichment-v1` unchanged, and the composite becomes
+  `marker-1.10.2-enriched-v2` (CUDA sm80+, bfloat16), with CPU/float32 under
+  its own recipe ID. Tick once `-v2` is installed:
+  - [ ] Record checksummed Surya checkpoint and font digests (one model
+    download, no conversion).
+  - [ ] Pass every output-affecting Marker/Surya setting explicitly and fail
+    closed on a device or checkpoint mismatch.
+  - [ ] Name the adapter's uv lock digest in the recipe.
+  - [ ] Pin `python:3.12-slim` and the `uv` image by digest in the worker
+    image.
 - [ ] Select and label the hard-page adjudication set from the frozen
   43-rulebook corpus; record API rights and retain a hidden holdout.
-  Method draft for review: `docs/phase0_adjudication_set.md`.
-- [ ] Freeze the scoring rubric before examining candidate outputs.
-  Draft for review: `docs/phase0_scoring_rubric.md`.
+  Method approved by Eric 2027-01-01: `docs/phase0_adjudication_set.md`.
+  - [ ] Propose an API-rights class per document; Eric confirms the list once.
+  - [ ] Build `blobforge adjudication select` and draw the set.
+  - [ ] Tier A labels for every selected page.
+- [x] Freeze the scoring rubric before examining candidate outputs.
+  Approved by Eric 2027-01-01: `docs/phase0_scoring_rubric.md`, rubric
+  version 1, file digest
+  `blake3:bd184aa4483a0727d1b0661eec750a6e5bbe59587989f636265bb9a45059a72b`.
+  - [ ] Show the per-level anchors in the review bundle guide.
 - [x] Implement deterministic blinded page-review bundles with a source-PDF
   view, ten stable v2 scoring dimensions, local notes/scores, JSON export, and a
   separate private unblinding key.

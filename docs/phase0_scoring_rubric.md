@@ -1,8 +1,9 @@
 # Phase 0 Scoring Rubric
 
-Status: **Draft for review.** Eric approves it; once approved it is frozen
-before any candidate output of the Phase 3 evaluation is examined, and the
-Phase 0 checkbox in `TODO.md` is ticked then, not before.
+Status: **Approved by Eric, 2027-01-01.** Frozen as rubric version 1: it
+applies unchanged to every Phase 3 candidate output, and any change creates a
+new rubric version (see "Review procedure"). The decisions are recorded in
+"Decisions" at the end.
 
 Date: 2027-01-01
 
@@ -190,7 +191,9 @@ Judged last, as a whole, after the other nine.
 ## Review procedure
 
 1. The rubric is frozen by recording its BLAKE3 digest (of this file at the
-   approving commit) in `TODO.md` and the Phase 3 run manifest. A change
+   approving commit) in `TODO.md` and the Phase 3 run manifest. Version 1 is
+   the file as of the commit that ticks the `TODO.md` box; its digest is
+   recorded there. A change
    afterwards creates a new rubric version; scores under different versions
    are reported separately, never mixed.
 2. Every campaign uses `--random-seed`; the key stays unopened until the
@@ -271,15 +274,13 @@ The same rubric, weights and gates apply to the hidden holdout. Holdout pages
 are reviewed once, after the recipe choice has been made on the adjudication
 pages, to confirm it; the holdout never feeds back into tuning.
 
-## Open decisions for Eric
+## Decisions (approved by Eric, 2027-01-01)
 
-1. Keep `wiki-utility` unweighted (reported separately), or give it a weight?
-2. Accept the weight table, in particular text 25, reading order 12, lists 6,
-   references 2?
-3. Accept the hard gates and their thresholds (source mapping ≥ 4, tables ≥ 3
-   per stratum)?
-4. Is the reviewer Eric alone? If a second reviewer is available, overlap on
-   20% of pages replaces the self-consistency re-review.
-5. Should the bundle UI show the per-dimension anchors (a small change to
-   `DIMENSION_GUIDANCE` / the guide in `blobforge/review.py`)? It would not
-   change the campaign digest, which binds only dimension names.
+1. **Weights** as in the table above; `wiki-utility` is reported but
+   unweighted.
+2. **Hard gates** as drafted: `source-mapping` mean at least 4 and `tables`
+   mean at least 3 in every stratum, and no invented content.
+3. **Reviewer:** Eric alone, with a blinded re-review of about 10% of pages
+   as the consistency check (procedure step 6).
+4. **Review UI:** the bundle guide shows the per-level anchors of each
+   dimension. This changes the guide text only, not the campaign digest.
