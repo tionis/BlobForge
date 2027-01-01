@@ -4829,5 +4829,7 @@
   for it.
 - First Colab trial: two books converted, but their uploads broke on the NetBird
   path (connection closed; no answer within 30 s). The server and the forwarder
-  each take 30 MB in under a second on their own; the cause is still open. The
+  each take 30 MB in under a second on their own. One upload reached the
+  coordinator 67 s after the worker gave up: the NetBird client buffers the
+  body, and the link (about 230 ms round trip) drains it slowly. The
   worker now retries uploads, waits longer and keeps the lease meanwhile.

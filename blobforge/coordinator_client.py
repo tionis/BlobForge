@@ -18,7 +18,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 
 # Seconds without progress before an output upload is given up.
-UPLOAD_TIMEOUT = 300.0
+UPLOAD_TIMEOUT = 600.0
 
 
 class CoordinatorError(RuntimeError):
