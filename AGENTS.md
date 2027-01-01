@@ -38,6 +38,14 @@ The virtual environment is located at `.venv/` and should be activated automatic
 
 ## Findings
 
+- **2027-01-01:** Marker 1.10.2 on a Colab L4 takes 0.69 s per page on the
+  synthetic PDF, about 19x its CPU speed there, and repeats byte-identically.
+  It silently returned nothing for two full-page raster text pages whose only
+  text layer was a digital footer, without running OCR. Check
+  for empty pages, never the page count alone. Heading levels are clustered
+  over the converted page range, so compare runs over the same range only. See
+  `docs/marker_host_colab.md`.
+
 - **2027-01-01:** The `-v2` Marker recipes pin what `-v1` left implicit.
   Marker and Surya read every setting from the environment and from a
   `local.env` that `find_dotenv` finds above the working directory, so the

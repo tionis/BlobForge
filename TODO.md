@@ -2,10 +2,13 @@
 
 - [x] Evaluate Google Colab as the Marker host (`docs/marker_host_colab.md`);
   benchmark kit and notebook in `evaluators/marker1_colab/`.
-- [ ] Run `evaluators/marker1_colab/colab_marker_benchmark.ipynb` on a Colab L4
+- [x] Run `evaluators/marker1_colab/colab_marker_benchmark.ipynb` on a Colab L4
   (needs Eric's Google account) and record the measured seconds per page,
   the GPU/CPU Markdown comparison and the udocker Poppler probe.
-- [ ] Once Eric decides where the books may go: build the GPU host (CUDA
+- [ ] Trace why Marker 1.10.2 returns nothing for a raster page with a digital
+  footer (synthetic pages 15 and 29), check the backlog for such pages, and
+  add a check that fails or flags them. Then measure OCR speed on the GPU.
+- [ ] Once Eric picks the GPU host (the books may go to any): build the GPU host (CUDA
   worker image, a GPU recipe pinned to one GPU class, `--provider marker-cuda`,
   backlog reassignment) or pick a CPU host.
 

@@ -10,7 +10,7 @@ Nothing in this directory is a production recipe.
 | File | Purpose |
 | --- | --- |
 | `pyproject.toml`, `uv.lock` | Marker 1.10.2 with CUDA 12.8 torch 2.10.0. Every package shared with `evaluators/marker1/uv.lock` is held at that lock's version, so the two differ only in torch, Triton and the NVIDIA libraries. |
-| `make_synthetic_pdf.py` | Writes a deterministic rulebook-like PDF: two columns, headings, lists, stat tables, sidebars, illustrations, and raster-only pages that force OCR. The default (`--pages 40`) gives 31 pages, 2 of them raster, `sha256:7c05d2cf…feee`. |
+| `make_synthetic_pdf.py` | Writes a deterministic rulebook-like PDF: two columns, headings, lists, stat tables, sidebars, illustrations, and raster-only pages (meant to force OCR, but their digital footer makes Marker skip it). The default (`--pages 40`) gives 31 pages, 2 of them raster, `sha256:7c05d2cf…feee`. |
 | `bench_marker.py` | Times model load, a cold and a warm conversion (seconds per page, peak VRAM and RSS) with the production adapter's Marker settings, and compares GPU and CPU Markdown page by page. |
 | `colab_marker_benchmark.ipynb` | The Colab notebook that runs all of the above and, optionally, probes whether Poppler 25.03.0 can run in the Colab VM. |
 

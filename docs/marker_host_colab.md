@@ -1,8 +1,8 @@
 # Google Colab as the Marker host
 
-Status: **Research note for Eric's decision.** Nothing here ran on Colab or
-touched a real book. A test notebook is prepared
-(`evaluators/marker1_colab/`) but needs Eric's Google account to run.
+Status: **Research note for Eric's decision.** The benchmark notebook
+(`evaluators/marker1_colab/`) ran on a Colab L4 on 2027-01-01; see "Measured
+on a Colab L4". No real book was used.
 
 Date: 2027-01-01
 
@@ -38,6 +38,52 @@ Related: `linux_worker_setup.md`, `marker1_composite_recipe.md`,
   region, not in a consumer Colab notebook. If the books must stay home, keep
   the CPU worker and find it a CPU host. Eric's decisions are listed at the
   end.
+
+## Measured on a Colab L4 (2027-01-01)
+
+Eric ran the notebook on an L4 (12 vCPUs, 53 GB RAM). The input was the
+31-page synthetic PDF, so real rulebooks may be slower. Archive:
+`marker-colab-L4-20270101T171935Z.zip`.
+
+| | GPU (L4) | CPU (same VM) |
+| --- | --- | --- |
+| Pages converted | 31, twice | first 6, once |
+| Seconds per page | 0.73 cold, **0.69** warm | 12.8 |
+| Model load | 31.7 s including the download | 2.0 s |
+| Peak memory | 5.4 GiB VRAM, 3.6 GiB RSS | 9.2 GiB RSS |
+
+- **Speed-up: about 19x for Marker.** The page sets differ (31 against 6). With
+  the alignment's 0.6 s per page added to both, about 10x end to end.
+- **Repeatability:** the two GPU runs gave byte-identical Markdown.
+- **GPU against CPU:** on the first 6 pages all body text is identical. The
+  only differences are heading levels, on 4 pages. Marker assigns levels by
+  clustering heading heights over the whole converted page range
+  (`SectionHeaderProcessor`), and the ranges differed, so this is probably the
+  6-page limit and not the numerics. A same-range run would settle it.
+- **Poppler route 1 works:** udocker ran Debian 13's `pdftotext` 25.03.0 and
+  processed the 31 pages in 0.26 s.
+- **OCR was not measured, and two pages lost their text.** The raster pages (15
+  and 29) came out empty: no text, no image, no error. Text detection ran on
+  0 pages, so Marker accepted both as having a good text layer. Their only text
+  layer is the digital footer. The likely cause is `LineBuilder`'s coverage
+  check, which passes a page whose layout is one large text block or only
+  pictures; this was not traced. Scanned pages with a digital header or footer
+  may therefore vanish silently from any Marker 1.10.2 recipe.
+- The archive lacks `blobforge-commit.txt`, so the commit is not recorded in
+  it. Package versions, device and the input's SHA-256 are as expected.
+
+At 0.69 + 0.6 s per page, a 200-page book takes about 4.5 minutes. The
+backlog (431 books, 200 pages each assumed) takes about 31 L4-hours:
+
+| Host | Backlog |
+| --- | --- |
+| Colab L4 (1.71 CU/h) | about 53 CU, $5 |
+| RunPod L4 Secure ($0.69/h) | about $21 |
+| Colab Enterprise L4 ($0.9-1.0/h) | about $28-31 |
+| Modal L4 ($1.05/h) | about $32 |
+
+Session setup, idle time and slower real pages come on top. The estimates in
+section 2 predate this run.
 
 ## 1. Running on Colab
 
@@ -76,7 +122,7 @@ The coordinator would have to assign the backlog to it explicitly. The
 benchmark measures how far the Markdown actually moves (GPU against CPU, page
 by page).
 
-**Poppler 25.03.0 on Colab** has three routes, none tested:
+**Poppler 25.03.0 on Colab** has three routes; route 1 is tested and works:
 
 1. Run `pdftotext` from a Debian 13 userland through `udocker` (unprivileged,
    no daemon). The notebook's optional last cell tries exactly this. It keeps
@@ -150,7 +196,7 @@ Datalab's numbers on their own benchmark documents, not illustrated
 rulebooks. The current Marker README's numbers are for Marker 2 and do not
 apply.
 
-### Estimates per GPU (to be replaced by the notebook's numbers)
+### Estimates per GPU (before the L4 run)
 
 Scaling the H100 figure by memory bandwidth and bf16 throughput, and adding
 Marker's CPU-bound stages (text-layer extraction, page rendering, assembly)
@@ -278,7 +324,7 @@ books are cleared.
   5. A hosted-processing gate for the Marker worker, like
      `--confirm-api-rights`, if Eric clears only some books.
 
-## The benchmark notebook (prepared, not run)
+## The benchmark notebook
 
 `evaluators/marker1_colab/colab_marker_benchmark.ipynb`:
 
@@ -329,6 +375,11 @@ It uses no token, no real book and no Drive.
    are.
 
 ## Decisions for Eric
+
+Answered on 2027-01-01: the books may go to any hosted provider but are never
+published (1); CUDA on sm80+ is the canonical device (3, see
+`phase0_canonical_recipes.md`); the notebook ran on an L4 (4). The choice of
+host (2) is open.
 
 1. **May the rulebooks leave your machines at all** (to Google, RunPod or
    Modal)? All of them, only some (then which; BlobForge would need a

@@ -4810,3 +4810,8 @@
   cell now use `sed -n 1,Np`, which reads to the end. Reproduced the failure
   and the fix locally; the later cells have not run on Colab yet. Corrected
   the docs: the runtime is now Ubuntu 24.04.5 with Poppler 24.02.
+- Recorded Eric's Colab L4 benchmark in `docs/marker_host_colab.md`: 0.69 s per
+  page against 12.8 on the VM's CPU, identical body text on the shared pages,
+  Debian Poppler 25.03.0 working through udocker. Regenerated the synthetic PDF
+  (same SHA-256) to confirm that the two raster pages Marker left empty hold
+  readable text; added a TODO to trace it.
