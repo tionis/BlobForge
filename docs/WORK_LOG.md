@@ -4804,3 +4804,9 @@
   watermarked PDFs, hosted-any for openly licensed or already
   Datalab-processed ones, hosted-eu otherwise). The per-document list needs
   the corpus manifest, which is only on Eric's workstation.
+- Fixed the Colab Marker notebook's host-info cell, which failed on Eric's
+  first L4 run with exit 141: `apt-cache policy | head -3` under `pipefail`
+  died of SIGPIPE when `head` closed the pipe early. It and the CPU compare
+  cell now use `sed -n 1,Np`, which reads to the end. Reproduced the failure
+  and the fix locally; the later cells have not run on Colab yet. Corrected
+  the docs: the runtime is now Ubuntu 24.04.5 with Poppler 24.02.

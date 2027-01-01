@@ -19,7 +19,7 @@ Related: `linux_worker_setup.md`, `marker1_composite_recipe.md`,
      on CUDA and float32 on CPU, so the Markdown can differ under the same
      digest.
   2. The composite recipe requires Debian 13's Poppler `pdftotext` 25.03.0.
-     Colab runs Ubuntu 22.04 (Poppler 22.02), has no container runtime, and
+     Colab runs Ubuntu 24.04 (Poppler 24.02), has no container runtime, and
      conda-forge has no 25.03.0 build.
 - **Colab is cheap:** about $0.02–0.03 per 200-page book on an L4, or roughly
   $10–20 of compute units for the whole backlog. These are estimates from published
@@ -48,10 +48,10 @@ composite recipe `marker-1.10.2-enriched-v1`:
 
 | Requirement | Today | On Colab |
 | --- | --- | --- |
-| Python | 3.12–3.13 (`evaluators/marker1`) | Python 3.12 (runtime 2026.04: Ubuntu 22.04.5, Python 3.12.13) |
+| Python | 3.12–3.13 (`evaluators/marker1`) | Python 3.13 on Ubuntu 24.04.5 (seen on an L4 runtime, 2027-01-01); uv supplies the 3.12 that `evaluators/marker1_colab` needs |
 | Marker stack | `evaluators/marker1/uv.lock`: marker-pdf 1.10.2, Surya 0.17.1, transformers 4.57.6, **torch 2.10.0+cpu** | The CPU lock installs and runs, but on the CPU only. A GPU needs a CUDA lock |
 | Models | Surya 0.17.1 dated checkpoints (`text_recognition/2025_09_23` and others), about 3 GB, downloaded on first use | Downloadable; re-downloaded every session unless cached on Drive |
-| Poppler | `pdftotext` **25.03.0 exactly** (Debian 13); fails closed otherwise | apt has 22.02; conda-forge has 25.02.0 and 25.07.0 but no 25.03.0 |
+| Poppler | `pdftotext` **25.03.0 exactly** (Debian 13); fails closed otherwise | apt has 24.02; conda-forge has 25.02.0 and 25.07.0 but no 25.03.0 |
 | Coordinator | HTTPS to the coordinator with one `bfw_` worker token | Outbound HTTPS works |
 | Process control | Adapter in its own process group, killed at run-window close | Should work: the notebook runs as root in its VM **[guess]** |
 

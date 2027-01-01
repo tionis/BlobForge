@@ -52,7 +52,7 @@ The virtual environment is located at `.venv/` and should be activated automatic
   `docs/phase0_canonical_recipes.md`.
 
 - **2027-01-01:** Colab can run Marker 1.10.2 on a GPU, but not the current
-  worker unchanged: its lock pins CPU torch, and Colab (Ubuntu 22.04, no
+  worker unchanged: its lock pins CPU torch, and Colab (Ubuntu 24.04, no
   container runtime) cannot provide Poppler 25.03.0, which conda-forge does not
   build either. On CUDA, Surya 0.17.1 loads detection, table and OCR-error
   models in float16 and the foundation model in bfloat16 only on sm80+ GPUs

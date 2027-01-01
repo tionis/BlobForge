@@ -38,7 +38,7 @@ uv run --project evaluators/marker1_colab python evaluators/marker1_colab/bench_
 ## What it does not measure
 
 - `pdf-enrichment/v1` alignment. It needs Poppler `pdftotext` 25.03.0 exactly;
-  Colab's Ubuntu 22.04 ships 22.02, and conda-forge has no 25.03.0 build. The
+  Colab's Ubuntu 24.04 ships 24.02, and conda-forge has no 25.03.0 build. The
   notebook's last optional cell tests a Debian 13 userland through `udocker`.
 - Output quality. GPU output is a different recipe from the CPU recipe (see the
   doc); the comparison only shows how far the numerics move the Markdown.
