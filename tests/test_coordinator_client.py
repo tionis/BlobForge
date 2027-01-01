@@ -404,3 +404,14 @@ def test_admin_source_upload_streams_body_and_metadata(tmp_path):
     assert connection.headers["Authorization"] == "Bearer bfa_admin-token"
     assert connection.headers["Content-Length"] == str(pdf.stat().st_size)
     assert connection.sent == pdf.read_bytes()
+
+
+@pytest.mark.parametrize(("base", "url", "expected"), [
+    ("https://c.example", "http://c.example/x?s=1", "https://c.example/x?s=1"),
+    ("https://c.example:8443", "http://c.example/x", "https://c.example:8443/x"),
+    ("https://c.example", "http://store.example/x", "http://store.example/x"),
+    ("http://127.0.0.1:8080", "http://127.0.0.1:8080/x", "http://127.0.0.1:8080/x"),
+    ("https://c.example", "", ""),
+])
+def test_transfer_urls_on_the_coordinator_host_stay_on_https(base, url, expected):
+    assert CoordinatorClient(base, "token")._transfer_url(url) == expected

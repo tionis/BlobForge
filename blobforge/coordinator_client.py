@@ -43,6 +43,18 @@ class CoordinatorClient:
         self.timeout = timeout
         self.runtime_config: Dict[str, Any] = {}
 
+    def _transfer_url(self, url: str) -> str:
+        """Keep a transfer on the coordinator's own host on HTTPS.
+
+        Worker transfer URLs use the request origin. Behind a TLS proxy whose
+        forwarded scheme the server does not trust, that origin says ``http``.
+        """
+        ours, theirs = urlsplit(self.base_url), urlsplit(url)
+        if (ours.scheme == "https" and theirs.scheme == "http"
+                and theirs.hostname == ours.hostname and theirs.port in {None, 80}):
+            return theirs._replace(scheme="https", netloc=ours.netloc).geturl()
+        return url
+
     @property
     def available(self) -> bool:
         return bool(self.base_url and self.token)
@@ -480,7 +492,7 @@ class CoordinatorClient:
     def download_job_input(self, job: Dict[str, Any], local_path: str) -> None:
         """Download the claimed source or parent artifact through its signed URL."""
         transfer = job.get("input") or {}
-        url = str(transfer.get("url") or "")
+        url = self._transfer_url(str(transfer.get("url") or ""))
         if not url:
             raise CoordinatorError("Coordinator claim did not include an input URL")
         try:
@@ -511,7 +523,7 @@ class CoordinatorClient:
             f"/api/v1/jobs/{file_hash}/upload-url",
             {"worker_id": worker_id, "lease_token": lease_token},
         ) or {}
-        url = str(transfer.get("url") or "")
+        url = self._transfer_url(str(transfer.get("url") or ""))
         if not url:
             raise CoordinatorError("Coordinator did not return an output upload URL")
         self._stream_put(url, local_path, transfer.get("headers") or {})
