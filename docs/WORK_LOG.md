@@ -4774,3 +4774,12 @@
   (`DIMENSION_ANCHORS` in `blobforge/review.py`, a collapsed "Score anchors"
   block per row). Guide text only; campaign digests are unchanged. Full
   suite: 435 passed, 2 failed only because this sprite has no `pdftotext`.
+- Recorded checksummed digests of Surya 0.17.1's five default checkpoints
+  and Marker's rendering font (`evaluators/marker1/checkpoints.json`) with
+  the new stdlib-only `blobforge/marker_checkpoints.py` and
+  `scripts/marker_checkpoint_digests.py`: the one approved model download,
+  3.45 GB streamed from models.datalab.to and hashed without storing it. No
+  conversion. A checkpoint digest is the SHA-256 of a canonical listing of
+  every file in the downloaded directory (manifest included) with its own
+  SHA-256; SHA-256 rather than BLAKE3 because the adapter's environment has
+  no blake3.

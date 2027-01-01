@@ -1,0 +1,235 @@
+{
+  "listings": {
+    "s3://layout/2025_09_23": {
+      ".gitattributes": {
+        "sha256": "sha256:11ad7efa24975ee4b0c3c3a38ed18737f0658a5f75a0a96787b576a78a023361",
+        "size": 1519
+      },
+      "README.md": {
+        "sha256": "sha256:0336368f8274a5ed09f54cee8d56a851ecee96026d9f391a6735762c16608a60",
+        "size": 5174
+      },
+      "config.json": {
+        "sha256": "sha256:303838105f85ce795322fe97b94db5d4ef37baa0ec7ef3b2a3355c72671f3fd5",
+        "size": 51567
+      },
+      "manifest.json": {
+        "sha256": "sha256:7f683384c9d18cd4b12ad52bfd05fea1c9e7814caa35a2f181a7d1c0ce793721",
+        "size": 262
+      },
+      "model.safetensors": {
+        "sha256": "sha256:c3611c5221a825d02dedf1beaada30d0f968831207d764217b0b2e90fe73884e",
+        "size": 1445441662
+      },
+      "preprocessor_config.json": {
+        "sha256": "sha256:d164ad496629e84733225af0d7af0a71e3f0ceecfcceb7e0fd4da960c45caef9",
+        "size": 419
+      },
+      "processor_config.json": {
+        "sha256": "sha256:fba86e949c27a2c02ad8c65ccd321f5d2bc2f1c451e98582debd1c2ca14c497c",
+        "size": 411
+      },
+      "special_tokens_map.json": {
+        "sha256": "sha256:d3399c9cc75ffa4513f4c055673a35bbbc0317218e3c4cd25a3578944d6dbc75",
+        "size": 278
+      },
+      "specials.json": {
+        "sha256": "sha256:ca52649007ff824a61a99da32d5a237f8883807a398c870bf33dc4bf96e51b43",
+        "size": 20116
+      },
+      "specials_dict.json": {
+        "sha256": "sha256:e9ef2acbf88b3998a2e4bebc1672e7f10f4ef4dfca74863ce02fac994b3e0936",
+        "size": 44510
+      },
+      "tokenizer_config.json": {
+        "sha256": "sha256:96af51d686a557f221d9553ecdfd7c89572a923b433fff90a1604adebf46cbaf",
+        "size": 694
+      },
+      "training_args.bin": {
+        "sha256": "sha256:e72b841abbff68eaf26ecde03b48678ef52085b5d75542d3818391f8cac43be0",
+        "size": 7633
+      },
+      "vocab_math.json": {
+        "sha256": "sha256:963a928f2385cea48e29461af980dee3d319d30365088282635a6846aba9861b",
+        "size": 20574
+      }
+    },
+    "s3://ocr_error_detection/2025_02_18": {
+      ".gitattributes": {
+        "sha256": "sha256:11ad7efa24975ee4b0c3c3a38ed18737f0658a5f75a0a96787b576a78a023361",
+        "size": 1519
+      },
+      "README.md": {
+        "sha256": "sha256:a9d7ccd967379ca368a6495f523a63d1d582513406d2da37899f8bf51815db6b",
+        "size": 32
+      },
+      "config.json": {
+        "sha256": "sha256:e11e04c98a43e1ed1eff099b4d6cb6dffbeb24fd226f709365defcb0f9e9ef83",
+        "size": 647
+      },
+      "manifest.json": {
+        "sha256": "sha256:51408a4e2a69aa6ca91de4e91e953244b619ecf8bc28badfc3c30d653d643505",
+        "size": 161
+      },
+      "model.safetensors": {
+        "sha256": "sha256:42cd5698d62dcdd408628fe6d67c3e1981fc90523ca286f358f1dea8e212de3e",
+        "size": 270664948
+      },
+      "special_tokens_map.json": {
+        "sha256": "sha256:5d5b662e421ea9fac075174bb0688ee0d9431699900b90662acd44b2a350503a",
+        "size": 695
+      },
+      "tokenizer.json": {
+        "sha256": "sha256:bf1b59b7b11c95f194f51708d918eea378e09d05f84c0e1656dc5180e8117088",
+        "size": 2919362
+      },
+      "tokenizer_config.json": {
+        "sha256": "sha256:228e2c7cc6d20d298f7a3d69b89103f6dcb0b533c0b1146a6e6b6e7bb511ae35",
+        "size": 1198
+      },
+      "vocab.txt": {
+        "sha256": "sha256:fe0fda7c425b48c516fc8f160d594c8022a0808447475c1a7c6d6479763f310c",
+        "size": 995526
+      }
+    },
+    "s3://table_recognition/2025_02_18": {
+      ".gitattributes": {
+        "sha256": "sha256:11ad7efa24975ee4b0c3c3a38ed18737f0658a5f75a0a96787b576a78a023361",
+        "size": 1519
+      },
+      "README.md": {
+        "sha256": "sha256:8739f354b75bf1aa6310a0ffac9b7dcafed012c42b771947e48b7f4da8b9d800",
+        "size": 33
+      },
+      "config.json": {
+        "sha256": "sha256:68788909681f0dbe69d16a9b1ad99f87a435a8e14e9f704a2bf0d892fec034a9",
+        "size": 6374
+      },
+      "manifest.json": {
+        "sha256": "sha256:a533041c5f33dbd55dbd65fc0f2bbd5abe9053749d487e867cce45e75f8a3312",
+        "size": 106
+      },
+      "model.safetensors": {
+        "sha256": "sha256:8e5093c424a4c8b98d153519f5240532388e209158f656ee701989174dcad6c4",
+        "size": 211226808
+      },
+      "preprocessor_config.json": {
+        "sha256": "sha256:3beeaf69ac26ca221ccf981c43212d793a79311033831c88809ad1cce75f432e",
+        "size": 564
+      }
+    },
+    "s3://text_detection/2025_05_07": {
+      ".gitattributes": {
+        "sha256": "sha256:11ad7efa24975ee4b0c3c3a38ed18737f0658a5f75a0a96787b576a78a023361",
+        "size": 1519
+      },
+      "README.md": {
+        "sha256": "sha256:aab5b4ba5afb1d27b08f4dd6ab4900b588050b6d41a3b6ed0448105b08d87f24",
+        "size": 393
+      },
+      "config.json": {
+        "sha256": "sha256:0f99d8176e3fc194966659cf6f1c52ab9ca1d573f47ba57aca55036ff5267d69",
+        "size": 858
+      },
+      "manifest.json": {
+        "sha256": "sha256:f57a95d3da7d182c4ef556171115a6557455c98f847e81e59a30f37898d994c0",
+        "size": 127
+      },
+      "model.safetensors": {
+        "sha256": "sha256:38c3749eeb5f06fc93ed71eeee5cbd86b1945d08f8f74746bda035d41324bd3e",
+        "size": 76930732
+      },
+      "preprocessor_config.json": {
+        "sha256": "sha256:594344843fcd54db03240194c7677b5c459e78d349e68d4a89d7d91e4fa90587",
+        "size": 373
+      },
+      "training_args.bin": {
+        "sha256": "sha256:7e605d76a38a3739d8372218370b9d5a008b8ff4299cfe61fb2a46e1fa91b525",
+        "size": 5624
+      }
+    },
+    "s3://text_recognition/2025_09_23": {
+      ".gitattributes": {
+        "sha256": "sha256:11ad7efa24975ee4b0c3c3a38ed18737f0658a5f75a0a96787b576a78a023361",
+        "size": 1519
+      },
+      "README.md": {
+        "sha256": "sha256:0336368f8274a5ed09f54cee8d56a851ecee96026d9f391a6735762c16608a60",
+        "size": 5174
+      },
+      "config.json": {
+        "sha256": "sha256:71f612967b4c51fe9d1ec74c2f51639070ce3db7a73f9c1274360f1400021db6",
+        "size": 51403
+      },
+      "manifest.json": {
+        "sha256": "sha256:7f683384c9d18cd4b12ad52bfd05fea1c9e7814caa35a2f181a7d1c0ce793721",
+        "size": 262
+      },
+      "model.safetensors": {
+        "sha256": "sha256:dd07d624d42dc1b2f6bd871777c088052635294e1637805304300bc4ec8fb3ed",
+        "size": 1438882494
+      },
+      "preprocessor_config.json": {
+        "sha256": "sha256:d164ad496629e84733225af0d7af0a71e3f0ceecfcceb7e0fd4da960c45caef9",
+        "size": 419
+      },
+      "processor_config.json": {
+        "sha256": "sha256:fba86e949c27a2c02ad8c65ccd321f5d2bc2f1c451e98582debd1c2ca14c497c",
+        "size": 411
+      },
+      "special_tokens_map.json": {
+        "sha256": "sha256:d3399c9cc75ffa4513f4c055673a35bbbc0317218e3c4cd25a3578944d6dbc75",
+        "size": 278
+      },
+      "specials.json": {
+        "sha256": "sha256:ca52649007ff824a61a99da32d5a237f8883807a398c870bf33dc4bf96e51b43",
+        "size": 20116
+      },
+      "specials_dict.json": {
+        "sha256": "sha256:e9ef2acbf88b3998a2e4bebc1672e7f10f4ef4dfca74863ce02fac994b3e0936",
+        "size": 44510
+      },
+      "tokenizer_config.json": {
+        "sha256": "sha256:96af51d686a557f221d9553ecdfd7c89572a923b433fff90a1604adebf46cbaf",
+        "size": 694
+      },
+      "training_args.bin": {
+        "sha256": "sha256:e72b841abbff68eaf26ecde03b48678ef52085b5d75542d3818391f8cac43be0",
+        "size": 7633
+      },
+      "vocab_math.json": {
+        "sha256": "sha256:963a928f2385cea48e29461af980dee3d319d30365088282635a6846aba9861b",
+        "size": 20574
+      }
+    }
+  },
+  "model": {
+    "checkpoints": {
+      "foundation": {
+        "listing_digest": "sha256:5463eb73d8379feef6dcfe55e37883ad238251cf0db593a4d3cbe4277be8874b",
+        "path": "s3://text_recognition/2025_09_23"
+      },
+      "layout": {
+        "listing_digest": "sha256:9b1f2263493ea0e0c898f27875e8ef102620a7f3d5e1116ee2454200990737ef",
+        "path": "s3://layout/2025_09_23"
+      },
+      "ocr_error_detection": {
+        "listing_digest": "sha256:fc5c2fc2774a4e56f534db70c98f91bdaf878745a66b30810422cd4f9078e025",
+        "path": "s3://ocr_error_detection/2025_02_18"
+      },
+      "table_recognition": {
+        "listing_digest": "sha256:9585bb37946a1d96bcab7ddc038470563e1c568c734c585fe4cb6c18c1d7fb8a",
+        "path": "s3://table_recognition/2025_02_18"
+      },
+      "text_detection": {
+        "listing_digest": "sha256:eb290d311b82a7658da94a90b02d49d9431ef86b1e25f114816d7eb7f03c51bb",
+        "path": "s3://text_detection/2025_05_07"
+      }
+    },
+    "font": {
+      "name": "GoNotoCurrent-Regular.ttf",
+      "sha256": "sha256:882afbab965608c2d2bc627fd8016b962aa5a6be2d358f9de24a7b5967c5632e",
+      "size": 14700060
+    }
+  }
+}
