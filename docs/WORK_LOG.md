@@ -4799,3 +4799,8 @@
   converting; v1 behaviour is unchanged. Checked in the CPU adapter
   environment that the pinned values parse back equal and equal the
   defaults. Not installed in the coordinator or worker. No conversion run.
+- Drafted the API-rights classification rules in
+  `docs/phase0_adjudication_set.md` (local-only for copy-protected or
+  watermarked PDFs, hosted-any for openly licensed or already
+  Datalab-processed ones, hosted-eu otherwise). The per-document list needs
+  the corpus manifest, which is only on Eric's workstation.

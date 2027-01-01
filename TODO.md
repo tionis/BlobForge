@@ -132,6 +132,8 @@ view; detailed research tasks remain in the sections below.
   43-rulebook corpus; record API rights and retain a hidden holdout.
   Method approved by Eric 2027-01-01: `docs/phase0_adjudication_set.md`.
   - [ ] Propose an API-rights class per document; Eric confirms the list once.
+    Rules drafted in `docs/phase0_adjudication_set.md`; the per-document
+    list needs the corpus manifest on Eric's workstation.
   - [ ] Build `blobforge adjudication select` and draw the set.
   - [ ] Tier A labels for every selected page.
 - [x] Freeze the scoring rubric before examining candidate outputs.
