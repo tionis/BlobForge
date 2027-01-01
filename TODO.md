@@ -107,9 +107,12 @@ view; detailed research tasks remain in the sections below.
   alignment and new converter adapters.
 - [ ] Define canonical recipes for enrichment-only and composite conversion,
   including exact model/tool identities and output-affecting settings.
+  Draft for review: `docs/phase0_canonical_recipes.md`.
 - [ ] Select and label the hard-page adjudication set from the frozen
   43-rulebook corpus; record API rights and retain a hidden holdout.
+  Method draft for review: `docs/phase0_adjudication_set.md`.
 - [ ] Freeze the scoring rubric before examining candidate outputs.
+  Draft for review: `docs/phase0_scoring_rubric.md`.
 - [x] Implement deterministic blinded page-review bundles with a source-PDF
   view, ten stable v2 scoring dimensions, local notes/scores, JSON export, and a
   separate private unblinding key.

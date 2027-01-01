@@ -4728,3 +4728,14 @@
   the fix belongs to the host's AppArmor setup (Gandalf), and the 12-18
   fallback (keep the lease, exit 1) held at the 2026-12-20 close.
 
+
+## 2027-01-01 - Draft Phase 0 recipes, rubric and adjudication method
+
+- Task `blobforge-phase0-prep` (Grimoire). Drafted, for Eric's review,
+  `docs/phase0_canonical_recipes.md`, `docs/phase0_scoring_rubric.md` and
+  `docs/phase0_adjudication_set.md`; the Phase 0 checkboxes stay open.
+- Recomputed the digests of every packaged recipe (all match the recorded
+  ones) and read the Marker 1.10.2 / Surya 0.17.1 wheels (downloaded with
+  `--no-deps` to `/tmp`, not installed) for their default checkpoints and
+  output-affecting settings. No conversion, OCR or API run; no rulebook
+  content read.

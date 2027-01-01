@@ -38,6 +38,17 @@ The virtual environment is located at `.venv/` and should be activated automatic
 
 ## Findings
 
+- **2027-01-01:** The Marker 1 composite recipe
+  (`marker-1.10.2-enriched-v1`) leaves most of its output-affecting identity
+  implicit. Surya 0.17.1's checkpoints are dated paths
+  (`s3://text_recognition/2025_09_23` and others) whose downloader checks file
+  presence but no checksum; Marker still OCRs pages with a bad text layer
+  (`disable_ocr` is false), so the composite is not OCR-free like
+  `pdf-enrichment/v1`; and the model dtype follows the device (float32 on CPU,
+  bfloat16 on CUDA) under the same recipe digest. Today's CPU-only worker is
+  consistent, but a CUDA worker must get its own recipe. See
+  `docs/phase0_canonical_recipes.md`.
+
 - **2026-12-20:** The `killpg` EPERM is AppArmor, not BlobForge (found by the
   Gandalf agent on Enterprise). The adapter, exec'd through `uv`, runs with
   the label `containers-default-0.62.2//&crun`: podman's default profile
