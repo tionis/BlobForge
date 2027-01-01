@@ -314,13 +314,13 @@ What they pin, compared with the sketch above:
 - **Base images.** All three Containerfiles pin
   `python:3.12-slim-trixie` and `ghcr.io/astral-sh/uv:0.14.0` by digest.
 
-Still implicit, marked for review:
+Still implicit, accepted by Eric:
 
-- **[guess]** Batch sizes stay unpinned as performance-only. On a GPU,
+- **Approved (Eric, 2027-01-01):** batch sizes stay unpinned as performance-only. On a GPU,
   batching can change float results slightly (the Unlimited-OCR-2 SGLang
   finding); if the Phase 3 repeat runs on one GPU class are not stable,
   pin the batch sizes in a `-v3`.
-- **[guess]** The attention implementation Transformers picks on CUDA (SDPA
+- **Approved (Eric, 2027-01-01):** the attention implementation Transformers picks on CUDA (SDPA
   by default) is not pinned.
 - The `-v2` recipes are packaged with deployment status `candidate` and are
   not installed in the coordinator or the worker image: there is no CUDA

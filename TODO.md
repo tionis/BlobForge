@@ -114,13 +114,14 @@ view; detailed research tasks remain in the sections below.
   rules in `docs/pdf_enrichment_pipeline.md`.
 - [x] Define a versioned intermediate document/evidence model shared by legacy
   alignment and new converter adapters.
-- [ ] Define canonical recipes for enrichment-only and composite conversion,
+- [x] Define canonical recipes for enrichment-only and composite conversion,
   including exact model/tool identities and output-affecting settings.
   Approved by Eric 2027-01-01 (`docs/phase0_canonical_recipes.md`):
   `pdf-enrichment-v1` unchanged, and the composite becomes
   `marker-1.10.2-enriched-v2` (CUDA sm80+, bfloat16), with CPU/float32 under
   its own recipe ID (`marker-1.10.2-cpu-enriched-v2`). The `-v2` recipes are
-  packaged; tick once Eric has reviewed them:
+  packaged and approved by Eric 2027-01-01, with the two [guess] choices
+  (batch sizes and the CUDA attention implementation stay unpinned):
   - [x] Record checksummed Surya checkpoint and font digests (one model
     download, no conversion): `evaluators/marker1/checkpoints.json`.
   - [x] Pass every output-affecting Marker/Surya setting explicitly and fail
@@ -129,11 +130,10 @@ view; detailed research tasks remain in the sections below.
   - [x] Pin `python:3.12-slim` and the `uv` image by digest in the worker
     image (and the hosted-worker and server images, which share the bases).
 - [ ] Select and label the hard-page adjudication set from the frozen
-  43-rulebook corpus; record API rights and retain a hidden holdout.
+  43-rulebook corpus and retain a hidden holdout.
   Method approved by Eric 2027-01-01: `docs/phase0_adjudication_set.md`.
-  - [ ] Propose an API-rights class per document; Eric confirms the list once.
-    Rules drafted in `docs/phase0_adjudication_set.md`; the per-document
-    list needs the corpus manifest on Eric's workstation.
+  - [x] ~~API-rights classes~~: dropped by Eric 2027-01-01. The data may go to
+    any hosted provider, and is never published publicly.
   - [ ] Build `blobforge adjudication select` and draw the set.
   - [ ] Tier A labels for every selected page.
 - [x] Freeze the scoring rubric before examining candidate outputs.

@@ -182,54 +182,11 @@ service.
 
 ## API rights
 
-Each document gets a recorded classification before any hosted run:
-
-- `local-only`: no hosted processing;
-- `hosted-eu`: may go to Mistral (EU);
-- `hosted-any`: may also go to Datalab and Google Colab.
-
-The classification lives in the ignored manifest; the repository records only
-counts per class. Adjudication pages of a `local-only` document are reviewed
-with local candidates only, and hosted recipes are compared on the subset
-that allows them.
-
-### Proposed classification rules (for Eric to confirm)
-
-Decision 4 asks an agent to propose a class per document. The corpus
-manifest (paths and digests) is in the ignored workspace on Eric's
-workstation, not in the repository, so the per-document list has to be
-produced there. These rules produce it from local evidence only; the result
-goes to `.blobforge-migration/evaluations/adjudication/api-rights.json`
-(ignored) as `{document digest: class, reasons}`, and Eric confirms or edits
-it once.
-
-Evidence, all computed locally without storing page text:
-
-- `pdfinfo`: encryption and permission flags, producer and creator.
-- A text-layer search for Eric's own identifiers (name, e-mail, order-number
-  patterns; the list is supplied at run time and not stored), which marks a
-  personalised store watermark.
-- A text-layer search for licence markers: "Creative Commons", "Open Game
-  License", "ORC License", "free download", "quickstart".
-- The coordinator's record of earlier hosted runs of the same source digest
-  (Mistral or Datalab artifacts already retained).
-
-Rules, first match wins:
-
-1. `local-only` if the PDF forbids copying (permission flags), carries a
-   personalised watermark, or Eric marks it as playtest, pre-release, NDA or
-   someone else's private material. Watermarked books would send Eric's
-   personal data to the provider with every page.
-2. `hosted-any` if a licence marker shows the text is openly licensed or
-   free, or if Datalab has already processed the source digest in production
-   (the class is then already exercised).
-3. `hosted-eu` otherwise: a purchased, born-digital rulebook without a
-   watermark. This matches what production already does: the hosted Mistral
-   worker converts rulebooks Eric uploads, under his own account.
-
-The proposal lists, per document, the class, the rule that decided it and
-the evidence (flag names and marker names only, never matched text). The
-repository records only the counts per class after Eric confirms.
+Superseded by Eric, 2027-01-01: the rulebooks, their transcripts and derived
+data are not sensitive. They may go to any hosted provider (Mistral, Datalab,
+Google Colab) and to agents and sprites. The one limit is that they are never
+published publicly. No per-document classification is kept, and every
+document takes part in the hosted comparisons.
 
 ## Tooling needed (not built)
 
@@ -245,9 +202,8 @@ first; it is not part of this draft.
 2. **Size:** about 6 + 2 pages per document, about 344 labelled pages.
 3. **Split and strata:** 70/30 hard/ordinary, with the stratum order as
    drafted.
-4. **API rights:** the three-class scheme; an agent proposes a class per
-   document and Eric confirms the list once. The proposal stays in the
-   ignored workspace; the repository records counts per class only.
+4. **API rights:** superseded the same day: no per-document classes. Every
+   document may go to hosted providers; none is published publicly.
 5. **Labels:** Phase 3 starts with Tier A labels and the blinded rubric;
    Tier B transcription only where Tier A cannot decide between candidates.
 6. **Scan-like pages** (stratum 9) are counted and reported, not labelled
