@@ -38,6 +38,19 @@ The virtual environment is located at `.venv/` and should be activated automatic
 
 ## Findings
 
+- **2027-01-01:** Colab can run Marker 1.10.2 on a GPU, but not the current
+  worker unchanged: its lock pins CPU torch, and Colab (Ubuntu 22.04, no
+  container runtime) cannot provide Poppler 25.03.0, which conda-forge does not
+  build either. On CUDA, Surya 0.17.1 loads detection, table and OCR-error
+  models in float16 and the foundation model in bfloat16 only on sm80+ GPUs
+  (float16 on a T4), so CPU, T4 and L4/A100 are three different numerics: a GPU
+  host needs its own recipe pinned to one GPU class. Cost is not the
+  constraint: the 431-job backlog is roughly $10-20 of Colab L4 compute units
+  or $35-70 on RunPod/Colab Enterprise. The open questions are whether the
+  books may leave Eric's machines and the measured speed-up. An expired lease
+  requeues without a retry, so a killed session loses only its current job.
+  See `docs/marker_host_colab.md` and `evaluators/marker1_colab/`.
+
 - **2027-01-01:** The Marker 1 composite recipe
   (`marker-1.10.2-enriched-v1`) leaves most of its output-affecting identity
   implicit. Surya 0.17.1's checkpoints are dated paths
@@ -45,7 +58,7 @@ The virtual environment is located at `.venv/` and should be activated automatic
   presence but no checksum; Marker still OCRs pages with a bad text layer
   (`disable_ocr` is false), so the composite is not OCR-free like
   `pdf-enrichment/v1`; and the model dtype follows the device (float32 on CPU,
-  bfloat16 on CUDA) under the same recipe digest. Today's CPU-only worker is
+  float16/bfloat16 on CUDA, see the Colab finding) under the same recipe digest. Today's CPU-only worker is
   consistent, but a CUDA worker must get its own recipe. See
   `docs/phase0_canonical_recipes.md`.
 

@@ -4739,3 +4739,23 @@
   `--no-deps` to `/tmp`, not installed) for their default checkpoints and
   output-affecting settings. No conversion, OCR or API run; no rulebook
   content read.
+
+## 2027-01-01 - Evaluate Google Colab as the Marker host
+
+- Task `blobforge-colab-marker-evaluation` (Grimoire). Wrote
+  `docs/marker_host_colab.md`: what the worker needs on Colab, session limits,
+  three ways to feed it, speed and cost estimates for T4/L4/A100 against CPU,
+  RunPod, Modal and Colab Enterprise, Google's data terms, secrets handling,
+  a recommendation and Eric's decisions.
+- Read Surya 0.17.1's wheel (`settings.py`, `foundation/loader.py`; not
+  installed): on CUDA most models run in float16 and the foundation model in
+  bfloat16 only on sm80+ (float16 on a T4). Corrected the dtype row in
+  `docs/phase0_canonical_recipes.md` and the 2027-01-01 finding.
+- Checked Poppler availability: conda-forge has 25.02.0 and 25.07.0 but no
+  25.03.0; Colab's Ubuntu 22.04 has 22.02.
+- Added `evaluators/marker1_colab/`: a CUDA 12.8 lock that matches
+  `evaluators/marker1/uv.lock` in every shared package, a deterministic
+  synthetic rulebook generator (31 pages, 2 raster-only; identical SHA-256
+  over two runs), a benchmark script (its `--compare` mode tested on fixture
+  Markdown), and a Colab notebook. Not run on a GPU: this sprite has no GPU
+  and 7 GiB RAM, and the Colab run needs Eric's account. No real book used.

@@ -1,5 +1,14 @@
 # TODO List
 
+- [x] Evaluate Google Colab as the Marker host (`docs/marker_host_colab.md`);
+  benchmark kit and notebook in `evaluators/marker1_colab/`.
+- [ ] Run `evaluators/marker1_colab/colab_marker_benchmark.ipynb` on a Colab L4
+  (needs Eric's Google account) and record the measured seconds per page,
+  the GPU/CPU Markdown comparison and the udocker Poppler probe.
+- [ ] Once Eric decides where the books may go: build the GPU host (CUDA
+  worker image, a GPU recipe pinned to one GPU class, `--provider marker-cuda`,
+  backlog reassignment) or pick a CPU host.
+
 - [x] Stop the Marker adapter reliably at run-window close (killpg EPERM
   fallback, SIGKILL escalation, keep the lease if it survives).
 - [x] Find why `killpg` returns EPERM inside the Marker worker container:

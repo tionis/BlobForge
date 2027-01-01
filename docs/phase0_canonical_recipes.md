@@ -158,12 +158,12 @@ recipe JSON (defaults read from the 1.10.2 and 0.17.1 wheels):
 | `LAYOUT_IMAGE_SIZE`, `LAYOUT_SLICE_MIN`, `LAYOUT_SLICE_SIZE` | 768², 1500², 1200² | Layout slicing |
 | `RECOGNITION_PAD_VALUE`, `FOUNDATION_PAD_TO_NEAREST` | 255, 256 | Recognition input |
 | `FOUNDATION_MULTI_TOKEN_MIN_CONFIDENCE` | 0.9 | Recognition decoding |
-| `MODEL_DTYPE` | bfloat16 on CUDA, float32 otherwise | **The device changes the numerics** |
+| `MODEL_DTYPE` / `MODEL_DTYPE_BFLOAT` | float32 on CPU; on CUDA float16, with the foundation model in bfloat16 on sm80+ GPUs (float16 on a T4) | **The device changes the numerics** |
 
 The last row matters most. The worker image installs CPU torch, so its output
 is float32 today; a future CUDA worker (no CUDA image is built now) running
-the same recipe digest would compute in bfloat16 and can emit
-different Markdown. The recipe does not distinguish them.
+the same recipe digest would compute in float16 and bfloat16 (float16 only
+on a T4) and can emit different Markdown; see `marker_host_colab.md`. The recipe does not distinguish them.
 
 Environment variables can override every Surya/Marker setting above
 (`pydantic-settings`), and the worker image does not clear them. The Quadlet
@@ -245,7 +245,7 @@ digests requires one model download on the worker image, not a conversion.
 The adapter would also pass every listed setting explicitly instead of relying
 on defaults, and reject a run whose torch device disagrees with
 `device_class`. A CUDA recipe would be a separate recipe (`device_class:
-cuda`, `model_dtype: bfloat16`) with its own digest and its own evaluation.
+cuda`, the dtypes and the GPU class) with its own digest and its own evaluation.
 
 Compatibility: the v2 composite keeps `pdf-enrichment-v1` post-processing, so
 the alignment side is identical. v1 artifacts stay valid and selectable. The
