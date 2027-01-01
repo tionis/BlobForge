@@ -4770,3 +4770,7 @@
   the recipe and adjudication boxes stay open with sub-items for the approved
   follow-up (`-v2` recipes, API-rights proposal, selection tool, Tier A
   labels, anchors in the review UI).
+- Review bundles now show rubric v1's score anchors under each dimension
+  (`DIMENSION_ANCHORS` in `blobforge/review.py`, a collapsed "Score anchors"
+  block per row). Guide text only; campaign digests are unchanged. Full
+  suite: 435 passed, 2 failed only because this sprite has no `pdftotext`.

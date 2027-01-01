@@ -137,7 +137,7 @@ view; detailed research tasks remain in the sections below.
   Approved by Eric 2027-01-01: `docs/phase0_scoring_rubric.md`, rubric
   version 1, file digest
   `blake3:bd184aa4483a0727d1b0661eec750a6e5bbe59587989f636265bb9a45059a72b`.
-  - [ ] Show the per-level anchors in the review bundle guide.
+  - [x] Show the per-level anchors in the review bundle guide.
 - [x] Implement deterministic blinded page-review bundles with a source-PDF
   view, ten stable v2 scoring dimensions, local notes/scores, JSON export, and a
   separate private unblinding key.

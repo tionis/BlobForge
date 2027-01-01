@@ -156,6 +156,8 @@ def test_review_bundle_is_blinded_source_backed_and_deterministic(tmp_path):
     assert "autosave unavailable; use Export scores" in html
     assert "JSON.stringify(output,null,2)+'\\n'" in html
     assert "Rating guide" in html
+    assert html.count('<details class="anchors">') == 10
+    assert "Import as is." in html
     assert '<option value="na">N/A</option>' in html
     assert "Import scores" in html
     assert "Copy previous ratings" in html

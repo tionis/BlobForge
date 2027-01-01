@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import os
 import re
@@ -53,6 +54,89 @@ DIMENSION_GUIDANCE = {
     "references": "Retained footnotes, citations, links, and figure, table, or page references.",
     "source-mapping": "Shown text belongs to this PDF page without meaningful bleed or omission.",
     "wiki-utility": "Overall manual effort needed to produce clean, navigable wiki content.",
+}
+# Score anchors of rubric version 1 (docs/phase0_scoring_rubric.md). Levels
+# 2 and 4 sit between the anchors either side. Guide text only: the campaign
+# digest binds dimension names, not this wording.
+DIMENSION_ANCHORS = {
+    "text": (
+        ("5", "Every word, number and symbol present and correct; game symbols and dice notation preserved; no invented text."),
+        ("4", "A few isolated character errors or one wrong symbol; nothing a reader would misread."),
+        ("3", "Some wrong words or a dropped short phrase, or decorative glyphs turned into stray letters; fixable while reading."),
+        ("2", "A dropped paragraph, repeated blocks, or numbers wrong in rules text."),
+        ("1", "Large parts missing, garbled or hallucinated."),
+        ("N/A", "The page has no text (full-page art without caption)."),
+    ),
+    "inline-formatting": (
+        ("5", "All meaningful styling kept (ability names, defined terms, list labels, quotations), none added."),
+        ("4", "One or two spans lost or extra."),
+        ("3", "Styling partly kept; meaning still clear from context."),
+        ("2", "Most styling lost where it carries meaning."),
+        ("1", "All styling lost, or spurious styling that changes meaning."),
+        ("N/A", "The page has no meaningful inline styling."),
+    ),
+    "reading-order": (
+        ("5", "Columns, sidebars and captions in reading order; running headers, footers and page numbers excluded or clearly separated."),
+        ("4", "One misplaced short element or one footer line left inline."),
+        ("3", "A sidebar or box inserted mid-paragraph, or repeated running footers, but each block internally intact."),
+        ("2", "Columns interleaved line by line in places, or a section split and reordered."),
+        ("1", "Order unusable; text must be reassembled from the PDF."),
+        ("N/A", "A single block of text where order cannot go wrong."),
+    ),
+    "hierarchy": (
+        ("5", "Every heading present at a level consistent with the book; no body text promoted to a heading."),
+        ("4", "One heading one level off, or one missing minor heading."),
+        ("3", "Several level errors or a few over-promoted lines, but the chapter/section skeleton is right."),
+        ("2", "Headings flattened, or many false headings; the skeleton is wrong."),
+        ("1", "No usable heading structure."),
+        ("N/A", "The page has no headings and none should be inferred."),
+    ),
+    "lists": (
+        ("5", "Every list and item correct, nesting and numbering right, continuations attached."),
+        ("4", "One item mis-nested or one continuation detached."),
+        ("3", "Lists recognisable but with non-Markdown bullets, broken numbering or flattened nesting."),
+        ("2", "Lists largely rendered as paragraphs, or items merged."),
+        ("1", "List content lost or scrambled."),
+        ("N/A", "No list on the page."),
+    ),
+    "tables": (
+        ("5", "Every table a structured grid with correct headers, merged cells and cell text."),
+        ("4", "One wrong cell or one misassigned header; structure usable."),
+        ("3", "Structure recoverable with routine edits (a split row, a lost merged header)."),
+        ("2", "Cells shifted or merged across columns, or a table emitted as prose."),
+        ("1", "Table missing, or only present as an image (a screenshot may earn credit under assets, never here)."),
+        ("N/A", "No table (stat blocks laid out as tables count as tables)."),
+    ),
+    "assets": (
+        ("5", "Each meaningful image extracted, linked near its place, with its caption; no junk assets."),
+        ("4", "One junk asset or one misplaced link."),
+        ("3", "Meaningful images present but several junk assets, or captions detached."),
+        ("2", "Important images missing, or generated descriptions bleeding into body text."),
+        ("1", "Assets unusable or missing throughout."),
+        ("N/A", "No meaningful image on the page; if the asset cannot be shown, score what is shown and say so in the notes."),
+    ),
+    "references": (
+        ("5", "Footnotes attached to their markers, page and cross-references intact, links kept."),
+        ("4", "One reference detached or garbled."),
+        ("3", "References present but footnotes displaced without markers, or page numbers altered."),
+        ("2", "Several references lost."),
+        ("1", "References systematically lost or wrong."),
+        ("N/A", "No references on the page."),
+    ),
+    "source-mapping": (
+        ("5", "Exactly this page's content."),
+        ("4", "A line or caption from a neighbouring page, or one short omission."),
+        ("3", "A paragraph of bleed or omission at a page boundary."),
+        ("2", "A large share of the text belongs to another page."),
+        ("1", "The mapping is wrong for most of the page (no mapped text scores 1 unless the page is blank)."),
+    ),
+    "wiki-utility": (
+        ("5", "Import as is."),
+        ("4", "A minute of touch-up."),
+        ("3", "A few minutes of routine cleanup."),
+        ("2", "Substantial rework; faster than retyping, but barely."),
+        ("1", "Retyping from the PDF is easier. Judge this last, as a whole."),
+    ),
 }
 SCORE_GUIDANCE = (
     ("1", "Unusable — rewriting is easier"),
@@ -413,6 +497,17 @@ def _artifact(path: Path) -> dict[str, Any]:
     }
 
 
+def _anchor_list(dimension: str) -> str:
+    anchors = DIMENSION_ANCHORS.get(dimension)
+    if not anchors:
+        return ""
+    items = "".join(
+        f"<dt>{level}</dt><dd>{html.escape(description)}</dd>"
+        for level, description in anchors
+    )
+    return f'<details class="anchors"><summary>Score anchors</summary><dl>{items}</dl></details>'
+
+
 def _html(public: dict[str, Any]) -> str:
     embedded = json.dumps(public, ensure_ascii=False, separators=(",", ":")).replace(
         "<", "\\u003c"
@@ -422,7 +517,8 @@ def _html(public: dict[str, Any]) -> str:
         for score, description in SCORE_GUIDANCE
     )
     dimensions = "".join(
-        f'<tr><th>{dimension}<small>{DIMENSION_GUIDANCE[dimension]}</small></th>'
+        f'<tr><th>{dimension}<small>{DIMENSION_GUIDANCE[dimension]}</small>'
+        f"{_anchor_list(dimension)}</th>"
         f'<td class="scores" data-dimension="{dimension}"></td></tr>'
         for dimension in public["dimensions"]
     )
@@ -442,6 +538,7 @@ pre{{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:.8rem;font:13p
 table{{width:100%;border-collapse:collapse;margin-top:1rem}}th,td{{border:1px solid var(--line);padding:.45rem;text-align:left}}.scores{{display:flex;gap:.6rem;flex-wrap:wrap}}
 .score{{display:flex;align-items:center;gap:.3rem}}textarea{{width:100%;min-height:8rem;margin-top:1rem}}small{{color:var(--muted);display:block;font-weight:normal;margin-top:.2rem}}
 .guide{{margin-bottom:1rem;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:.7rem}}.guide summary{{cursor:pointer;color:var(--accent);font-weight:600}}.guide ol{{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.35rem 1.2rem}}
+.anchors{{font-weight:normal;font-size:.82rem;margin-top:.3rem}}.anchors summary{{cursor:pointer;color:var(--accent)}}.anchors dl{{display:grid;grid-template-columns:auto 1fr;gap:.2rem .5rem;margin:.3rem 0 0}}.anchors dt{{font-weight:600}}.anchors dd{{margin:0;color:var(--muted)}}
 .assets{{border-top:1px solid var(--line);padding:.7rem;display:grid;gap:.6rem}}.assets h3{{font-size:.85rem;margin:0;color:var(--muted)}}.assets img{{display:block;max-width:100%;max-height:320px;margin:auto;background:white;border:1px solid var(--line)}}.unavailable{{color:var(--muted);font-size:.85rem}}
 .table-previews{{border-top:1px solid var(--line);padding:.7rem;overflow:auto}}.table-previews h3{{font-size:.85rem;margin:0 0 .6rem;color:var(--muted)}}.table-previews table{{border-collapse:collapse;margin:.6rem 0;width:100%;font-size:.82rem;background:#fff;color:#17202a}}.table-previews th,.table-previews td{{border:1px solid #8a98a8;padding:.3rem;vertical-align:top;text-align:left;background:#fff;color:#17202a}}.table-previews th{{background:#e4edf5;color:#111820}}.table-previews caption{{color:#17202a}}
 @media(max-width:900px){{main{{display:block}}.source{{position:relative;top:0;height:55vh;border-right:0;border-bottom:1px solid var(--line)}}}}
