@@ -1,0 +1,60 @@
+{
+  "adapter": {
+    "contract": "dev.tionis.blobforge.converter-bundle/v1",
+    "generation": 4,
+    "name": "blobforge-marker1-adapter",
+    "version": "0.4.0"
+  },
+  "artifact": {
+    "format": "mdaf",
+    "version": 1
+  },
+  "base_recipe": {
+    "digest": "blake3:cf1fc44aaf33a0fb2ca1dfc3a7150ef664d206e422317e827ac5697629f7548a",
+    "path": "marker-1.10.2-v3.json"
+  },
+  "engine": "marker-pdf-enriched",
+  "generation": 3,
+  "lifecycle": {
+    "extraction": {
+      "expensive": true,
+      "major": 3,
+      "native_members": [
+        "renditions/com.datalab.marker/metadata.json",
+        "renditions/com.datalab.marker/raw.md"
+      ],
+      "recipe_digest": "blake3:cf1fc44aaf33a0fb2ca1dfc3a7150ef664d206e422317e827ac5697629f7548a",
+      "replace_requires_recipe_major": true,
+      "version": "3.0.0"
+    },
+    "family": "marker-pdf-enriched",
+    "postprocessing": {
+      "generation": 1,
+      "profile": "pdf-enrichment-v1",
+      "version": "1.0.0"
+    },
+    "recipe_version": "3.0.0",
+    "upgrade": {
+      "automatic": true,
+      "from_recipe_digests": []
+    }
+  },
+  "markdown": {
+    "content": "marker-output-unchanged",
+    "offset_unit": "utf-8-byte",
+    "segmentation": "dev.tionis.blobforge/markdown-blocks-v1"
+  },
+  "pdf_enrichment": {
+    "algorithm": "dev.tionis.blobforge/poppler-anchor-bounded-word-alignment-v2",
+    "base_recipe": "pdf-enrichment-v1.json",
+    "extractor": "poppler-pdftotext-bbox-layout",
+    "extractor_version": "25.03.0",
+    "ocr": false
+  },
+  "publication": {
+    "mapping": "marker-page-seeds-plus-pdf-enrichment-v1",
+    "outline": "complete-markdown-heading-forest",
+    "unsupported_precision": "page-only"
+  },
+  "schema": "dev.tionis.blobforge.recipe/v3"
+}

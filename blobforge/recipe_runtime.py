@@ -74,36 +74,37 @@ def marker1_enriched_v1_recipe(
     )
 
 
-MARKER1_V2_PROJECTS = {"cuda": "marker1_cuda", "cpu": "marker1"}
+MARKER1_PROJECTS = {"cuda": "marker1_cuda", "cpu": "marker1"}
 
 
-def marker1_enriched_v2_recipe(
-    device_class: str = "cuda", *, repository: str | Path | None = None
+def _marker1_pinned_recipe(
+    generation: int, device_class: str, repository: str | Path | None
 ) -> AdapterRecipe:
-    """Build a pinned Marker 1 ``-v2`` composite for one device class.
+    """Build a pinned Marker 1 composite (``-v2`` or later) for one device class.
 
     The extraction recipe pins every output-affecting setting, the checkpoint
     and font checksums, and the adapter environment's uv lock by digest; the
     adapter fails closed on a device or checkpoint mismatch. CUDA (sm80+,
     bfloat16) is the canonical device class; CPU/float32 is a separate recipe.
     """
-    if device_class not in MARKER1_V2_PROJECTS:
+    if device_class not in MARKER1_PROJECTS:
         raise ValueError(f"unknown Marker 1 device class: {device_class}")
     root = Path(repository or Path(__file__).resolve().parent.parent).resolve()
     prefix = "" if device_class == "cuda" else f"{device_class}-"
+    label = f"Marker 1 v{generation}"
     recipes = root / "blobforge" / "recipes"
     recipe = json.loads(
-        (recipes / f"marker-1.10.2-{prefix}enriched-v2.json").read_text(encoding="utf-8")
+        (recipes / f"marker-1.10.2-{prefix}enriched-v{generation}.json").read_text(encoding="utf-8")
     )
     base = json.loads((recipes / recipe["base_recipe"]["path"]).read_text(encoding="utf-8"))
     if blake3_bytes(canonical_json_bytes(base)) != recipe["base_recipe"]["digest"]:
-        raise ValueError("Marker 1 v2 extraction recipe does not match its digest")
+        raise ValueError(f"{label} extraction recipe does not match its digest")
     if base["runtime"]["device_class"] != device_class:
-        raise ValueError("Marker 1 v2 extraction recipe names another device class")
-    project = root / "evaluators" / MARKER1_V2_PROJECTS[device_class]
+        raise ValueError(f"{label} extraction recipe names another device class")
+    project = root / "evaluators" / MARKER1_PROJECTS[device_class]
     lock = base["runtime"]["lock"]
     if (root / lock["path"]).resolve() != project / "uv.lock":
-        raise ValueError("Marker 1 v2 recipe names another adapter lock")
+        raise ValueError(f"{label} recipe names another adapter lock")
     if blake3_bytes((project / "uv.lock").read_bytes()) != lock["digest"]:
         raise ValueError(
             f"{lock['path']} does not match the digest its recipe pins; "
@@ -112,7 +113,7 @@ def marker1_enriched_v2_recipe(
     digest = blake3_bytes(canonical_json_bytes(recipe))
     adapter = root / "evaluators" / "marker1" / "adapter.py"
     return AdapterRecipe(
-        key=f"marker1-{prefix}enriched-v2",
+        key=f"marker1-{prefix}enriched-v{generation}",
         backend="marker-pdf-enriched",
         recipe=recipe,
         recipe_digest=digest,
@@ -124,6 +125,7 @@ def marker1_enriched_v2_recipe(
         ),
         parameters={
             "extract_images": True,
+            "extractor_version": recipe["pdf_enrichment"]["extractor_version"],
             "marker_recipe": {
                 "parameters": base["parameters"],
                 "model": base["model"],
@@ -137,6 +139,23 @@ def marker1_enriched_v2_recipe(
         input_kinds=("source",),
         claim_unassigned=False,
     )
+
+
+def marker1_enriched_v2_recipe(
+    device_class: str = "cuda", *, repository: str | Path | None = None
+) -> AdapterRecipe:
+    """The frozen ``-v2`` composite; superseded by ``-v3`` before any use."""
+    return _marker1_pinned_recipe(2, device_class, repository)
+
+
+def marker1_enriched_v3_recipe(
+    device_class: str = "cuda", *, repository: str | Path | None = None
+) -> AdapterRecipe:
+    """``-v2`` with page headers and footers left out of Marker's text check.
+
+    A digital footer no longer makes Marker skip OCR on a scanned page.
+    """
+    return _marker1_pinned_recipe(3, device_class, repository)
 
 
 def mistral_wiki_v3_recipe(

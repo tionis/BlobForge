@@ -1,0 +1,157 @@
+{
+  "adapter": {
+    "contract": "dev.tionis.blobforge.converter-bundle/v1",
+    "generation": 4,
+    "name": "blobforge-marker1-adapter",
+    "version": "0.4.0"
+  },
+  "artifact": {
+    "format": "mdaf",
+    "version": 1
+  },
+  "engine": "marker-pdf",
+  "generation": 3,
+  "markdown": {
+    "asset_links": "sanitized-local-path-v1",
+    "page_boundaries": "marker-paginate-output-v1",
+    "provider_markdown": "otherwise-unchanged"
+  },
+  "model": {
+    "checkpoints": {
+      "foundation": {
+        "listing_digest": "sha256:5463eb73d8379feef6dcfe55e37883ad238251cf0db593a4d3cbe4277be8874b",
+        "path": "s3://text_recognition/2025_09_23"
+      },
+      "layout": {
+        "listing_digest": "sha256:9b1f2263493ea0e0c898f27875e8ef102620a7f3d5e1116ee2454200990737ef",
+        "path": "s3://layout/2025_09_23"
+      },
+      "ocr_error_detection": {
+        "listing_digest": "sha256:fc5c2fc2774a4e56f534db70c98f91bdaf878745a66b30810422cd4f9078e025",
+        "path": "s3://ocr_error_detection/2025_02_18"
+      },
+      "table_recognition": {
+        "listing_digest": "sha256:9585bb37946a1d96bcab7ddc038470563e1c568c734c585fe4cb6c18c1d7fb8a",
+        "path": "s3://table_recognition/2025_02_18"
+      },
+      "text_detection": {
+        "listing_digest": "sha256:eb290d311b82a7658da94a90b02d49d9431ef86b1e25f114816d7eb7f03c51bb",
+        "path": "s3://text_detection/2025_05_07"
+      }
+    },
+    "font": {
+      "name": "GoNotoCurrent-Regular.ttf",
+      "sha256": "sha256:882afbab965608c2d2bc627fd8016b962aa5a6be2d358f9de24a7b5967c5632e",
+      "size": 14700060
+    },
+    "identifier": "marker-1.10.2-surya-0.17.1-default-checkpoints",
+    "listing": "dev.tionis.blobforge.checkpoint-listing/v1",
+    "provider": "datalab",
+    "resolution": "pinned"
+  },
+  "native_evidence": {
+    "preserve_markdown": true,
+    "preserve_metadata": true
+  },
+  "parameters": {
+    "marker_config": {
+      "disable_ocr": false,
+      "disable_ocr_math": false,
+      "drop_repeated_text": false,
+      "excluded_for_coverage": [
+        "Figure",
+        "Picture",
+        "Table",
+        "FigureGroup",
+        "TableGroup",
+        "PictureGroup",
+        "PageHeader",
+        "PageFooter"
+      ],
+      "extract_images": true,
+      "force_ocr": false,
+      "highres_image_dpi": 192,
+      "lowres_image_dpi": 96,
+      "paginate_output": true,
+      "strip_existing_ocr": false,
+      "use_llm": false
+    },
+    "marker_pdf": "1.10.2",
+    "marker_settings": {
+      "OUTPUT_IMAGE_FORMAT": "JPEG",
+      "TORCH_DEVICE": "cuda"
+    },
+    "surya_ocr": "0.17.1",
+    "surya_settings": {
+      "COMPILE_ALL": false,
+      "COMPILE_DETECTOR": false,
+      "COMPILE_FOUNDATION": false,
+      "COMPILE_LAYOUT": false,
+      "COMPILE_OCR_ERROR": false,
+      "COMPILE_TABLE_REC": false,
+      "DETECTOR_BLANK_THRESHOLD": "0.35",
+      "DETECTOR_BOX_Y_EXPAND_MARGIN": "0.05",
+      "DETECTOR_IMAGE_CHUNK_HEIGHT": 1400,
+      "DETECTOR_MODEL_CHECKPOINT": "s3://text_detection/2025_05_07",
+      "DETECTOR_TEXT_THRESHOLD": "0.6",
+      "FLATTEN_PDF": true,
+      "FOUNDATION_CHUNK_SIZE": null,
+      "FOUNDATION_MAX_TOKENS": null,
+      "FOUNDATION_MODEL_CHECKPOINT": "s3://text_recognition/2025_09_23",
+      "FOUNDATION_MODEL_QUANTIZE": false,
+      "FOUNDATION_MULTI_TOKEN_MIN_CONFIDENCE": "0.9",
+      "FOUNDATION_PAD_TO_NEAREST": 256,
+      "IMAGE_DPI": 96,
+      "IMAGE_DPI_HIGHRES": 192,
+      "LAYOUT_IMAGE_SIZE": {
+        "height": 768,
+        "width": 768
+      },
+      "LAYOUT_MAX_BOXES": 100,
+      "LAYOUT_MODEL_CHECKPOINT": "s3://layout/2025_09_23",
+      "LAYOUT_SLICE_MIN": {
+        "height": 1500,
+        "width": 1500
+      },
+      "LAYOUT_SLICE_SIZE": {
+        "height": 1200,
+        "width": 1200
+      },
+      "OCR_ERROR_MODEL_CHECKPOINT": "s3://ocr_error_detection/2025_02_18",
+      "RECOGNITION_MODEL_CHECKPOINT": "s3://text_recognition/2025_09_23",
+      "RECOGNITION_PAD_VALUE": 255,
+      "TABLE_REC_IMAGE_SIZE": {
+        "height": 768,
+        "width": 768
+      },
+      "TABLE_REC_MAX_BOXES": 150,
+      "TABLE_REC_MODEL_CHECKPOINT": "s3://table_recognition/2025_02_18",
+      "TORCH_DEVICE": "cuda"
+    }
+  },
+  "publication": {
+    "mapping": "marker-page-boundaries-v1",
+    "unsupported_precision": "page-only"
+  },
+  "runtime": {
+    "cuda": "12.8",
+    "device_class": "cuda",
+    "dtypes": {
+      "foundation": "bfloat16",
+      "layout": "float16",
+      "ocr_error_detection": "float16",
+      "table_recognition": "float16",
+      "text_detection": "float16"
+    },
+    "gpu": {
+      "bf16_native": true,
+      "min_compute_capability": "8.0"
+    },
+    "lock": {
+      "digest": "blake3:f61481c20b30828140739cfa12079503a9f4e13a9f13334c37059b86f1f5bc92",
+      "path": "evaluators/marker1_cuda/uv.lock"
+    },
+    "torch": "2.10.0+cu128"
+  },
+  "schema": "dev.tionis.blobforge.recipe/v2"
+}

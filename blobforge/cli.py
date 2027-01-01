@@ -1034,16 +1034,19 @@ def cmd_review_summarize(args):
 
 def cmd_recipe_worker(args):
     """Start the exact-recipe, isolated MDAF worker."""
-    from .recipe_runtime import datalab_wiki_v1_recipe, marker1_enriched_v1_recipe, mistral_wiki_v3_recipe, mistral_wiki_v4_recipe, mistral_wiki_v5_recipe, mistral_wiki_v6_recipe, mistral_wiki_v7_recipe, mistral_wiki_v8_recipe, mistral_wiki_v9_recipe, mistral_wiki_v10_recipe
+    from .recipe_runtime import datalab_wiki_v1_recipe, marker1_enriched_v1_recipe, marker1_enriched_v3_recipe, mistral_wiki_v3_recipe, mistral_wiki_v4_recipe, mistral_wiki_v5_recipe, mistral_wiki_v6_recipe, mistral_wiki_v7_recipe, mistral_wiki_v8_recipe, mistral_wiki_v9_recipe, mistral_wiki_v10_recipe
 
     coordinator_url = args.coordinator_url or os.getenv("BLOBFORGE_COORDINATOR_URL", "")
     coordinator_token = args.token or os.getenv("BLOBFORGE_COORDINATOR_TOKEN", "")
     if not coordinator_url or not coordinator_token:
         print("Error: a coordinator URL and enrolled worker token are required")
         return 1
-    if args.provider == "marker":
+    if args.provider in {"marker", "marker-cuda"}:
         try:
-            recipes = [marker1_enriched_v1_recipe()]
+            recipes = [
+                marker1_enriched_v1_recipe() if args.provider == "marker"
+                else marker1_enriched_v3_recipe("cuda")
+            ]
         except (OSError, ValueError) as exc:
             print(f"Error: {exc}")
             return 1
@@ -1110,7 +1113,12 @@ def _run_recipe_worker(args, coordinator_url, coordinator_token, recipes):
         heartbeat_interval=args.heartbeat_interval,
         schedule=schedule,
     )
-    return worker.run(run_once=args.run_once, idle_sleep=args.idle_sleep)
+    return worker.run(
+        run_once=args.run_once,
+        idle_sleep=args.idle_sleep,
+        max_jobs=args.max_jobs,
+        exit_when_empty=args.exit_when_empty,
+    )
 
 
 def cmd_serve(args):
@@ -1996,11 +2004,19 @@ def main():
         help="Start an isolated exact-recipe MDAF worker",
     )
     p_recipe_worker.add_argument("--run-once", action="store_true")
+    p_recipe_worker.add_argument(
+        "--max-jobs", type=int, help="Stop after this many finished jobs, failed ones included"
+    )
+    p_recipe_worker.add_argument(
+        "--exit-when-empty", action="store_true",
+        help="Stop when no job can be claimed, instead of waiting (for hosts billed by time)",
+    )
     p_recipe_worker.add_argument("--mistral-recipe", choices=["v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10"], default="v10",
                                  help="Mistral post-processing release (default: v9, bounded contents hierarchy)")
     p_recipe_worker.add_argument(
-        "--provider", choices=("mistral", "datalab", "marker"), default="mistral",
-        help="Hosted provider, or `marker` for the local Marker 1 + enrichment recipe",
+        "--provider", choices=("mistral", "datalab", "marker", "marker-cuda"), default="mistral",
+        help="Hosted provider, `marker` for the local Marker 1 + enrichment recipe, "
+             "or `marker-cuda` for the pinned CUDA recipe",
     )
     p_recipe_worker.add_argument("--coordinator-url")
     p_recipe_worker.add_argument("--token")

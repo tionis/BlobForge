@@ -555,3 +555,39 @@ def test_success_resets_the_consecutive_failure_count():
     assert worker._record_outcome(JobOutcome(False)) == 0
     assert worker._record_outcome(JobOutcome(True, "c", "pdf-v1", None, deferred=True)) == 0
     assert worker._record_outcome(failed) == 120
+
+
+def _finished_run(job_count, *, converter=None, **options):
+    recipe = _recipe("pdf-v1", "application/pdf")
+    coordinator = FakeCoordinator(
+        [_job(f"job-{index}", recipe, "application/pdf") for index in range(job_count)]
+    )
+
+    def convert(command, source, output, **kwargs):
+        Path(output).write_bytes(b"mdaf")
+        return ConverterRunResult(Path(output), "identity", 1.0, ())
+
+    worker = RecipeWorker(coordinator, [recipe], converter=converter or convert, heartbeat_interval=3600)
+    return worker.run(idle_sleep=60, **options), coordinator
+
+
+def test_exit_when_empty_drains_the_queue_and_stops():
+    code, coordinator = _finished_run(3, exit_when_empty=True)
+    assert code == 0
+    assert len(coordinator.completed) == 3
+
+
+def test_max_jobs_stops_after_that_many_jobs():
+    code, coordinator = _finished_run(3, max_jobs=2)
+    assert code == 0
+    assert len(coordinator.completed) == 2
+    assert len(coordinator.jobs) == 1
+
+
+def test_exit_when_empty_stops_on_repeated_failures_instead_of_pausing():
+    def fail(*args, **kwargs):
+        raise OSError("no GPU")
+
+    code, coordinator = _finished_run(5, converter=fail, exit_when_empty=True)
+    assert code == 1
+    assert len(coordinator.failed) == 3

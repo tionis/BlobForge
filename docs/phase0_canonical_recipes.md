@@ -327,6 +327,34 @@ Still implicit, accepted by Eric:
   worker image yet, and the current worker keeps `-v1`. Installing them is a
   deployment step, not part of Phase 0.
 
+## The `-v3` recipes
+
+The first GPU benchmark showed that Marker drops the text of a scanned page
+with a digital footer. `LineBuilder.check_layout_coverage` accepts a page's
+text layer when at least 25% of its layout blocks overlap a text line, and the
+footer blocks count: two footers next to an empty heading and body give 50%,
+so OCR is skipped and the body is published empty. The `-v2` recipes had not
+run anywhere, so `-v3` replaces them for conversion; `-v2` stays frozen.
+
+```text
+marker-1.10.2-v3.json                 blake3:cf1fc44aaf33a0fb2ca1dfc3a7150ef664d206e422317e827ac5697629f7548a  (CUDA extraction)
+marker-1.10.2-enriched-v3.json        blake3:be8f643a1c6e009752f5208bf68ff4769d2d4c8ef90766c7c93c9920bd2fa238  (CUDA composite)
+marker-1.10.2-cpu-v3.json             blake3:6fbc2ba8ec4c9bc1781cc9255b1212f6f054517265dab920778cb7781083ea35  (CPU extraction)
+marker-1.10.2-cpu-enriched-v3.json    blake3:e9b25d936b75d7f1f8cd2ecc6a385291cd0e87626182db90bd77d91fb38ec68b  (CPU composite)
+```
+
+- **The one setting that changes:** `marker_config.excluded_for_coverage` is
+  pinned to Marker's default list plus `PageHeader` and `PageFooter`.
+- **Lost-text check (every Marker recipe):** the adapter reports a `lost-text`
+  diagnostic naming the pages where the layout model found running text on at
+  least 2% of the page and Marker returned none. It does not fail the job. The
+  worker logs it and the coordinator stores it with the artifact.
+- **Poppler:** the `-v2` and `-v3` runtimes refuse to start unless `pdftotext`
+  is 25.03.0.
+
+The coordinator installs the CUDA composite at startup but assigns no job to
+it.
+
 ## Decisions (approved by Eric, 2027-01-01)
 
 1. **Enrichment-only:** `pdf-enrichment-v1.json` is the canonical

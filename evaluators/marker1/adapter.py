@@ -17,7 +17,7 @@ from blobforge.enrichment.align import (  # noqa: E402
     align_markdown_to_pdf,
     validate_alignment_publication,
 )
-from blobforge.enrichment.pdf import extract_pdf_evidence  # noqa: E402
+from blobforge.enrichment.pdf import extract_pdf_evidence, poppler_version  # noqa: E402
 from blobforge.marker_checkpoints import verify_checkpoints, verify_file  # noqa: E402
 
 
@@ -89,6 +89,58 @@ def _check_device(runtime: dict) -> None:
         )
     if gpu.get("bf16_native") and not torch.cuda.is_bf16_supported(including_emulation=False):
         raise HostMismatch("the recipe needs native bfloat16; this GPU would fall back to float16")
+
+
+def _runtime_config(config: dict) -> dict:
+    """Marker's in-process config; the recipe keeps block types as names."""
+    runtime = dict(config)
+    names = runtime.get("excluded_for_coverage")
+    if names is not None:
+        from marker.schema import BlockTypes
+
+        runtime["excluded_for_coverage"] = tuple(BlockTypes[name] for name in names)
+    return runtime
+
+
+# Blocks that hold running text, and the page share below which an empty one
+# is more likely a phantom layout box than lost text.
+TEXT_BLOCKS = frozenset(
+    {"Caption", "Code", "Footnote", "Handwriting", "ListItem", "SectionHeader", "Text", "TextInlineMath"}
+)
+MIN_LOST_TEXT_AREA = 0.02
+
+
+def _lost_text_pages(document) -> list[int]:
+    """Zero-based pages where the layout found running text but none came out.
+
+    Marker publishes such a block as nothing, without an error.
+    """
+    lost = []
+    for page in document.pages:
+        area = sum(
+            block.polygon.intersection_pct(page.polygon) * block.polygon.area
+            for block in page.contained_blocks(document)
+            if block.block_type is not None
+            and block.block_type.name in TEXT_BLOCKS
+            and not block.html
+            and not block.raw_text(document).strip()
+        )
+        if page.polygon.area and area / page.polygon.area >= MIN_LOST_TEXT_AREA:
+            lost.append(page.page_id)
+    return lost
+
+
+def _lost_text_diagnostics(pages: list[int]) -> list[dict]:
+    if not pages:
+        return []
+    return [
+        {
+            "severity": "warning",
+            "code": "lost-text",
+            "message": "The layout model found text on these zero-based pages, but Marker returned none for it.",
+            "pages": pages,
+        }
+    ]
 
 
 def _pinned_models(recipe: dict) -> list[dict]:
@@ -179,6 +231,9 @@ def main() -> int:
     assets.mkdir(parents=True)
     native.mkdir()
     parameters = request.get("parameters", {})
+    required_poppler = parameters.get("extractor_version")
+    if required_poppler and poppler_version() != required_poppler:
+        raise HostMismatch(f"the recipe needs pdftotext {required_poppler}, found {poppler_version()}")
     # A marker_recipe (the -v2 extraction recipes) pins every output-affecting
     # setting, the device class and the model checksums; without it the
     # adapter keeps the v1 behaviour of Marker's defaults.
@@ -213,7 +268,16 @@ def main() -> int:
         verify_checkpoints(surya_settings.MODEL_CACHE_DIR, pinned["model"]["checkpoints"])
     else:
         models = create_model_dict()
-    rendered = PdfConverter(artifact_dict=models, config=config)(str(source))
+
+    lost_text_pages: list[int] = []
+
+    class CheckedPdfConverter(PdfConverter):
+        def build_document(self, filepath):
+            document = super().build_document(filepath)
+            lost_text_pages.extend(_lost_text_pages(document))
+            return document
+
+    rendered = CheckedPdfConverter(artifact_dict=models, config=_runtime_config(config))(str(source))
     markdown, _extension, images = text_from_rendered(rendered)
     markdown = _rewrite_assets(markdown, {Path(name).name for name in images})
     markdown, mappings = _strip_pages(markdown)
@@ -316,13 +380,13 @@ def main() -> int:
             "normalization_profile": "pdf-enrichment-v1",
             "recipe_digest": parameters.get("recipe_digest"),
         },
-        "diagnostics": [] if pinned else [
+        "diagnostics": _lost_text_diagnostics(lost_text_pages) + ([] if pinned else [
             {
                 "severity": "warning",
                 "code": "mutable-model-alias",
                 "message": "Marker/Surya model checkpoint checksums are not yet frozen.",
             }
-        ],
+        ]),
     }
     (output / "bundle.json").write_text(
         json.dumps(bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

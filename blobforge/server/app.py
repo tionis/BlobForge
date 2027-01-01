@@ -33,11 +33,14 @@ from ..routing import RoutingFeatures, route_pdf
 from ..download_names import artifact_filename, content_disposition
 from ..enrichment.legacy import enrichment_recipe, enrichment_recipe_digest
 from ..mdaf import canonical_json_bytes, validate_mdaf
-from ..recipe_lifecycle import RECIPE_MEMBER_PATH, recipe_digest
+from ..recipe_lifecycle import RECIPE_MEMBER_PATH, load_known_recipe, recipe_digest
 from ..recipe_runtime import marker1_enriched_v1_recipe
 
 
 PRIORITIES = {"1_urgent", "2_high", "3_normal", "4_low"}
+MARKER_CUDA_RECIPE_DIGEST = (
+    "blake3:be8f643a1c6e009752f5208bf68ff4769d2d4c8ef90766c7c93c9920bd2fa238"
+)
 WORKER_ID = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 
 
@@ -122,6 +125,23 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
         notes=(
             "Local born-digital PDF recipe; pinned Marker 1 extraction followed by "
             "pdf-enrichment/v1 source mapping."
+        ),
+    )
+    # Installed but never assigned automatically: an administrator moves jobs to
+    # it once a GPU worker serves it.
+    # Read from the packaged JSON: the worker runtime also needs the adapter's
+    # lock file, which the server image does not ship.
+    marker_cuda_recipe = load_known_recipe(MARKER_CUDA_RECIPE_DIGEST)
+    database.install_recipe(
+        digest=MARKER_CUDA_RECIPE_DIGEST,
+        backend="marker-pdf-enriched",
+        recipe=marker_cuda_recipe,
+        media_types=["application/pdf"],
+        input_kinds=["source"],
+        display_name="Marker 1.10.2 + PDF enrichment v3 (CUDA)",
+        notes=(
+            "Pinned Marker 1 extraction on an sm80+ GPU (bfloat16), with OCR for "
+            "scanned pages that have a digital footer, then pdf-enrichment/v1."
         ),
     )
     enrichment = enrichment_recipe(validate_runtime=False)

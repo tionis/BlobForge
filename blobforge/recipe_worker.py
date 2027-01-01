@@ -438,6 +438,9 @@ class RecipeWorker:
                     metrics={"elapsed_seconds": elapsed_seconds},
                 )
             logger.info("Completed %s in %.0f s", source_key, elapsed_seconds)
+            for diagnostic in diagnostics:
+                if diagnostic.get("code") == "lost-text":
+                    logger.warning("%s: no text on pages %s", source_key, diagnostic.get("pages"))
             return JobOutcome(True, source_key, digest, True)
         except Exception as exc:
             if quota_reservation_id and not quota_settled:
@@ -583,7 +586,23 @@ class RecipeWorker:
             logger.error("Could not report the failure pause: %s", exc)
         self.stop_event.wait(pause)
 
-    def run(self, *, run_once: bool = False, idle_sleep: float = 10.0) -> int:
+    def run(
+        self,
+        *,
+        run_once: bool = False,
+        idle_sleep: float = 10.0,
+        max_jobs: int | None = None,
+        exit_when_empty: bool = False,
+    ) -> int:
+        """Claim jobs until stopped.
+
+        ``max_jobs`` and ``exit_when_empty`` end the run for hosts billed by
+        time. A run that ends by itself after failures also stops instead of
+        sitting out the failure pause there.
+        """
+        if max_jobs is not None and max_jobs < 1:
+            raise ValueError("max_jobs must be at least 1")
+        finished_jobs = 0
         worker_id = self.register()
         logger.info(
             "Registered %s with %s%s",
@@ -618,6 +637,16 @@ class RecipeWorker:
                 if run_once and outcome.claimed:
                     return 0 if outcome.success or outcome.deferred else 1
                 pause = self._record_outcome(outcome)
+                if outcome.claimed and outcome.success is not None:
+                    finished_jobs += 1
+                    if max_jobs is not None and finished_jobs >= max_jobs:
+                        logger.info("Finished %d job(s); stopping", finished_jobs)
+                        return 0
+                if pause > 0 and exit_when_empty:
+                    logger.error(
+                        "%d consecutive jobs failed; stopping", self.consecutive_failures
+                    )
+                    return 1
                 if pause > 0:
                     self._pause_after_failures(worker_id, pause)
                     continue
@@ -627,6 +656,9 @@ class RecipeWorker:
                     self.stop_event.wait(idle_sleep)
                 elif not outcome.claimed:
                     if run_once:
+                        return 0
+                    if exit_when_empty:
+                        logger.info("No job to claim; stopping")
                         return 0
                     self.stop_event.wait(idle_sleep)
         finally:

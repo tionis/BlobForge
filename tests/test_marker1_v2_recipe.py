@@ -8,7 +8,11 @@ import pytest
 
 from blobforge.mdaf.digest import blake3_bytes, canonical_json_bytes
 from blobforge.recipe_lifecycle import parse_recipe_lifecycle
-from blobforge.recipe_runtime import marker1_enriched_v1_recipe, marker1_enriched_v2_recipe
+from blobforge.recipe_runtime import (
+    marker1_enriched_v1_recipe,
+    marker1_enriched_v2_recipe,
+    marker1_enriched_v3_recipe,
+)
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 RECIPES = REPOSITORY / "blobforge" / "recipes"
@@ -112,6 +116,46 @@ def test_adapter_records_pinned_models_in_provenance():
 def test_v2_digests_are_recorded_in_the_recipe_document():
     text = (REPOSITORY / "docs/phase0_canonical_recipes.md").read_text()
     for name in ("marker-1.10.2-v2.json", "marker-1.10.2-enriched-v2.json",
-                 "marker-1.10.2-cpu-v2.json", "marker-1.10.2-cpu-enriched-v2.json"):
+                 "marker-1.10.2-cpu-v2.json", "marker-1.10.2-cpu-enriched-v2.json",
+                 "marker-1.10.2-v3.json", "marker-1.10.2-enriched-v3.json",
+                 "marker-1.10.2-cpu-v3.json", "marker-1.10.2-cpu-enriched-v3.json"):
         digest = blake3_bytes(canonical_json_bytes(json.loads((RECIPES / name).read_text())))
         assert digest in text, name
+
+
+@pytest.mark.parametrize("device_class", ["cuda", "cpu"])
+def test_v3_changes_only_the_coverage_exclusion(device_class):
+    v2 = marker1_enriched_v2_recipe(device_class).parameters["marker_recipe"]
+    runtime = marker1_enriched_v3_recipe(device_class)
+    v3 = json.loads(json.dumps(runtime.parameters["marker_recipe"]))
+    excluded = v3["parameters"]["marker_config"].pop("excluded_for_coverage")
+    assert {"PageHeader", "PageFooter"} <= set(excluded)
+    assert v3 == v2
+    assert runtime.parameters["extractor_version"] == "25.03.0"
+    assert parse_recipe_lifecycle(runtime.recipe).extraction_major == 3
+
+
+def _block(kind, box, text="", html=None):
+    x0, y0, x1, y1 = box
+    return SimpleNamespace(
+        block_type=SimpleNamespace(name=kind), html=html, raw_text=lambda _document: text,
+        polygon=SimpleNamespace(area=(x1 - x0) * (y1 - y0), intersection_pct=lambda _page: 1),
+    )
+
+
+def _page(number, *blocks):
+    return SimpleNamespace(page_id=number, polygon=SimpleNamespace(area=100 * 100),
+                           contained_blocks=lambda _document: list(blocks))
+
+
+def test_adapter_reports_pages_that_lost_their_text():
+    document = SimpleNamespace(pages=[
+        _page(0, _block("Text", (0, 0, 90, 80)), _block("PageFooter", (0, 95, 90, 99), "19")),
+        _page(1, _block("Text", (0, 0, 90, 80), "prose")),
+        _page(2, _block("Picture", (0, 0, 90, 80))),
+        _page(3, _block("Text", (0, 0, 10, 10))),
+        _page(4),
+    ])
+    assert ADAPTER["_lost_text_pages"](document) == [0]
+    assert ADAPTER["_lost_text_diagnostics"]([]) == []
+    assert ADAPTER["_lost_text_diagnostics"]([0])[0]["pages"] == [0]

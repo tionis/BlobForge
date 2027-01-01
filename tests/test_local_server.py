@@ -18,7 +18,7 @@ from blobforge.mdaf import (
 )
 from blobforge.mdaf.builder import activity, markdown_outline
 from blobforge.recipe_lifecycle import RECIPE_MEMBER_PATH
-from blobforge.recipe_runtime import marker1_enriched_v1_recipe, mistral_wiki_v3_recipe, mistral_wiki_v10_recipe
+from blobforge.recipe_runtime import marker1_enriched_v1_recipe, marker1_enriched_v3_recipe, mistral_wiki_v3_recipe, mistral_wiki_v10_recipe
 
 
 def _zip_bytes() -> bytes:
@@ -442,6 +442,9 @@ async def test_builtin_marker_recipe_assigns_only_unconverted_legacy_jobs(tmp_pa
     assert installed[marker.recipe_digest]["display_name"] == (
         "Marker 1.10.2 + PDF enrichment"
     )
+    cuda = marker1_enriched_v3_recipe("cuda")
+    assert installed[cuda.recipe_digest]["backend"] == cuda.backend
+    assert installed[cuda.recipe_digest]["recipe"] == cuda.recipe
 
 
 @pytest.mark.anyio
