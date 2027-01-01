@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 import json
 import logging
+import os
 import signal
 import socket
 import tempfile
@@ -31,6 +33,7 @@ from .worker_schedule import WorkerSchedule
 logger = logging.getLogger(__name__)
 RECIPE_PRIORITIES = ("1_urgent", "2_high", "3_normal", "4_low")
 UPLOAD_RETRY_DELAYS = (5, 30, 120)
+BACKGROUND_UPLOADS = 3
 
 
 @dataclass(frozen=True)
@@ -44,23 +47,27 @@ class JobOutcome:
 
 
 class _LeaseHeartbeat:
-    def __init__(self, client, job: dict, worker_id: str, interval: float, stage: str):
+    def __init__(self, client, job: dict, worker_id: str, interval: float, stage: str,
+                 *, report_worker: bool = True):
         self.client = client
         self.job = job
         self.worker_id = worker_id
         self.interval = interval
         self.stage = stage
+        # A background upload must not replace the job the worker reports.
+        self.report_worker = report_worker
         self.stop_event = threading.Event()
         self.thread = threading.Thread(target=self._run, daemon=True)
 
     def _run(self) -> None:
         while not self.stop_event.wait(self.interval):
             try:
-                self.client.worker_heartbeat(
-                    self.worker_id,
-                    current_job=self.job["hash"],
-                    metrics={"stage": self.stage},
-                )
+                if self.report_worker:
+                    self.client.worker_heartbeat(
+                        self.worker_id,
+                        current_job=self.job["hash"],
+                        metrics={"stage": self.stage},
+                    )
                 self.client.heartbeat(
                     self.job["hash"],
                     worker_id=self.worker_id,
@@ -139,6 +146,10 @@ class RecipeWorker:
         self.failure_backoff_max_seconds = failure_backoff_max_seconds
         self.consecutive_failures = 0
         self.failure_pauses = 0
+        # Set by run(background_uploads=True).
+        self.uploader: concurrent.futures.ThreadPoolExecutor | None = None
+        self.upload_spool: tempfile.TemporaryDirectory | None = None
+        self.uploads: set[concurrent.futures.Future] = set()
 
     @property
     def capabilities(self) -> list[dict]:
@@ -221,6 +232,82 @@ class RecipeWorker:
                                size, time.monotonic() - started, exc)
                 if delay is None or self.stop_event.wait(delay):
                     raise
+
+    def _publish(
+        self, job: dict, artifact: Path, result: dict, elapsed_seconds: float,
+        *, report_worker: bool = True,
+    ) -> None:
+        source_key, lease = str(job["hash"]), str(job["lease_token"])
+        with _LeaseHeartbeat(
+            self.coordinator, job, self.worker_id, self.heartbeat_interval, "uploading",
+            report_worker=report_worker,
+        ):
+            self._upload(source_key, artifact, lease)
+            self.coordinator.complete(
+                source_key,
+                worker_id=self.worker_id,
+                lease_token=lease,
+                result=result,
+                metrics={"elapsed_seconds": elapsed_seconds},
+            )
+        logger.info("Completed %s in %.0f s", source_key, elapsed_seconds)
+        for diagnostic in result["diagnostics"]:
+            if diagnostic.get("code") == "lost-text":
+                logger.warning("%s: no text on pages %s", source_key, diagnostic.get("pages"))
+
+    def _publish_in_background(
+        self, job: dict, artifact: Path, result: dict, elapsed_seconds: float
+    ) -> JobOutcome:
+        source_key, digest = str(job["hash"]), result["recipe_digest"]
+        lease = {"worker_id": self.worker_id, "lease_token": str(job["lease_token"])}
+        try:
+            self._publish(job, artifact, result, elapsed_seconds, report_worker=False)
+            return JobOutcome(True, source_key, digest, True)
+        except Exception as exc:
+            logger.warning("Publishing %s failed: %s", source_key, exc)
+            stopping = self.stop_event.is_set()
+            try:
+                if stopping:
+                    self.coordinator.release(
+                        source_key, **lease, reason="worker shutdown requested"
+                    )
+                else:
+                    self.coordinator.fail(
+                        source_key, **lease, error=str(exc),
+                        traceback=traceback_module.format_exc(),
+                        context={"recipe_digest": digest, "stage": "uploading"},
+                    )
+            except Exception as report_error:
+                logger.error("Could not report failed lease %s: %s", source_key, report_error)
+            return JobOutcome(True, source_key, digest, None if stopping else False,
+                              str(exc), stopping)
+        finally:
+            artifact.unlink(missing_ok=True)
+
+    def _finished_upload(self, *, wait: bool) -> JobOutcome | None:
+        done, _ = concurrent.futures.wait(
+            self.uploads, timeout=None if wait else 0,
+            return_when=concurrent.futures.FIRST_COMPLETED,
+        )
+        if not done:
+            return None
+        future = done.pop()
+        self.uploads.discard(future)
+        return future.result()
+
+    def _next_outcome(self, *, may_claim: bool) -> JobOutcome:
+        """Return an upload that ended, or else claim and convert a job.
+
+        Claims wait while every upload slot is busy, so results cannot pile up.
+        """
+        if self.uploads:
+            busy = len(self.uploads) >= BACKGROUND_UPLOADS or not may_claim
+            if (finished := self._finished_upload(wait=busy)) is not None:
+                return finished
+        outcome = self.process_once()
+        if not outcome.claimed and self.uploads:
+            return self._finished_upload(wait=True) or outcome
+        return outcome
 
     def _process_claimed(self, job: dict) -> JobOutcome:
         source_key = str(job["hash"])
@@ -425,40 +512,36 @@ class RecipeWorker:
                     lease_token=lease,
                     progress={"stage": "uploading"},
                 )
-                with _LeaseHeartbeat(
-                    self.coordinator, job, self.worker_id, self.heartbeat_interval, "uploading"
-                ):
-                    self._upload(source_key, artifact, lease)
-                self.coordinator.complete(
-                    source_key,
-                    worker_id=self.worker_id,
-                    lease_token=lease,
-                    result={
-                        "artifact_type": recipe.artifact_type,
-                        "converter_backend": recipe.backend,
-                        "converter_version": str(
-                            (recipe.recipe.get("adapter") or {}).get("version")
-                            or "unavailable"
-                        ),
-                        "deployment_status": recipe.deployment_status,
-                        "diagnostics": diagnostics,
-                        "execution_mode": input_kind,
-                        "legacy": False,
-                        "logical_identity": identity,
-                        "media_type": "application/zip",
-                        "recipe_digest": digest,
-                        **(
-                            {"quota_reservation_id": quota_reservation_id}
-                            if quota_reservation_id
-                            else {}
-                        ),
-                    },
-                    metrics={"elapsed_seconds": elapsed_seconds},
-                )
-            logger.info("Completed %s in %.0f s", source_key, elapsed_seconds)
-            for diagnostic in diagnostics:
-                if diagnostic.get("code") == "lost-text":
-                    logger.warning("%s: no text on pages %s", source_key, diagnostic.get("pages"))
+                result_record = {
+                    "artifact_type": recipe.artifact_type,
+                    "converter_backend": recipe.backend,
+                    "converter_version": str(
+                        (recipe.recipe.get("adapter") or {}).get("version")
+                        or "unavailable"
+                    ),
+                    "deployment_status": recipe.deployment_status,
+                    "diagnostics": diagnostics,
+                    "execution_mode": input_kind,
+                    "legacy": False,
+                    "logical_identity": identity,
+                    "media_type": "application/zip",
+                    "recipe_digest": digest,
+                    **(
+                        {"quota_reservation_id": quota_reservation_id}
+                        if quota_reservation_id
+                        else {}
+                    ),
+                }
+                if self.uploader is not None:
+                    kept = Path(self.upload_spool.name) / f"{source_key}.mdaf"
+                    os.replace(artifact, kept)
+                    self.uploads.add(self.uploader.submit(
+                        self._publish_in_background, job, kept, result_record, elapsed_seconds
+                    ))
+                    logger.info("Converted %s in %.0f s; uploading in the background",
+                                source_key, elapsed_seconds)
+                    return JobOutcome(True, source_key, digest)
+                self._publish(job, artifact, result_record, elapsed_seconds)
             return JobOutcome(True, source_key, digest, True)
         except Exception as exc:
             if quota_reservation_id and not quota_settled:
@@ -611,12 +694,17 @@ class RecipeWorker:
         idle_sleep: float = 10.0,
         max_jobs: int | None = None,
         exit_when_empty: bool = False,
+        background_uploads: bool = False,
     ) -> int:
         """Claim jobs until stopped.
 
         ``max_jobs`` and ``exit_when_empty`` end the run for hosts billed by
         time. A run that ends by itself after failures also stops instead of
         sitting out the failure pause there.
+
+        ``background_uploads`` converts the next job while finished ones
+        upload, for a slow link to the coordinator. A job then counts as
+        finished once it is published, and a stop waits for running uploads.
         """
         if max_jobs is not None and max_jobs < 1:
             raise ValueError("max_jobs must be at least 1")
@@ -633,6 +721,9 @@ class RecipeWorker:
             for signum in (signal.SIGINT, signal.SIGTERM):
                 previous_handlers[signum] = signal.getsignal(signum)
                 signal.signal(signum, lambda *_args: self.stop_event.set())
+        if background_uploads and not run_once:
+            self.upload_spool = tempfile.TemporaryDirectory(prefix="blobforge-uploads-")
+            self.uploader = concurrent.futures.ThreadPoolExecutor(BACKGROUND_UPLOADS)
         try:
             while not self.stop_event.is_set():
                 if self.schedule is not None and not self.schedule.is_allowed():
@@ -649,7 +740,10 @@ class RecipeWorker:
                     )
                     continue
                 self.coordinator.worker_heartbeat(worker_id, current_job=None)
-                outcome = self.process_once()
+                outcome = self._next_outcome(
+                    may_claim=max_jobs is None
+                    or finished_jobs + len(self.uploads) < max_jobs
+                )
                 if self.orphaned_adapter is not None:
                     return 1
                 if run_once and outcome.claimed:
@@ -680,6 +774,13 @@ class RecipeWorker:
                         return 0
                     self.stop_event.wait(idle_sleep)
         finally:
+            if self.uploader is not None:
+                if self.uploads:
+                    logger.info("Waiting for %d upload(s)", len(self.uploads))
+                self.uploader.shutdown(wait=True)
+                self.upload_spool.cleanup()
+                self.uploader = None
+                self.uploads.clear()
             try:
                 self.coordinator.deregister_worker(worker_id)
             finally:

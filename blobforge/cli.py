@@ -1118,6 +1118,7 @@ def _run_recipe_worker(args, coordinator_url, coordinator_token, recipes):
         idle_sleep=args.idle_sleep,
         max_jobs=args.max_jobs,
         exit_when_empty=args.exit_when_empty,
+        background_uploads=args.background_uploads,
     )
 
 
@@ -2006,6 +2007,10 @@ def main():
     p_recipe_worker.add_argument("--run-once", action="store_true")
     p_recipe_worker.add_argument(
         "--max-jobs", type=int, help="Stop after this many finished jobs, failed ones included"
+    )
+    p_recipe_worker.add_argument(
+        "--background-uploads", action="store_true",
+        help="Convert the next job while finished ones upload (for a slow link)",
     )
     p_recipe_worker.add_argument(
         "--exit-when-empty", action="store_true",

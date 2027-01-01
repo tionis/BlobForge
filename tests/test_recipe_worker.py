@@ -1,6 +1,7 @@
 import json
 import os
 import signal
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -624,3 +625,79 @@ def test_upload_retries_a_broken_connection_but_not_a_refusal(
     assert attempts == [b"mdaf"] * uploads and len(conversions) == 1
     assert bool(coordinator.completed) is published
     assert bool(coordinator.failed) is not published
+
+
+def _background_run(job_count, upload, **options):
+    """Run with background uploads; ``upload(key, converted)`` stands in for the transfer."""
+    recipe = _recipe("pdf-v1", "application/pdf")
+    converted = []
+
+    class Coordinator(FakeCoordinator):
+        def upload_job_output(self, key, path, **kwargs):
+            assert Path(path).read_bytes() == key.encode()
+            upload(key, converted)
+
+    coordinator = Coordinator([])
+    for index in range(job_count):
+        job = _job(f"job-{index}", recipe, "application/pdf")
+        coordinator.jobs.append({**job, "source": f"job-{index}".encode()})
+
+    def convert(command, source, output, **kwargs):
+        Path(output).write_bytes(Path(source).read_bytes())
+        converted.append(Path(source).read_text())
+        return ConverterRunResult(Path(output), "identity", 1.0, ())
+
+    worker = RecipeWorker(coordinator, [recipe], converter=convert, heartbeat_interval=3600)
+    code = worker.run(idle_sleep=60, background_uploads=True, **options)
+    return code, coordinator, converted
+
+
+def _wait_for(condition):
+    deadline = time.monotonic() + 10
+    while not condition():
+        assert time.monotonic() < deadline, "timed out"
+        time.sleep(0.005)
+
+
+def test_background_uploads_convert_the_next_job_meanwhile():
+    def upload(key, converted):
+        if key == "job-0":  # Ends only once the next job has been converted.
+            _wait_for(lambda: "job-1" in converted)
+
+    code, coordinator, _ = _background_run(3, upload, exit_when_empty=True)
+    assert code == 0
+    assert sorted(key for key, _ in coordinator.completed) == ["job-0", "job-1", "job-2"]
+
+
+def test_background_uploads_stop_claiming_while_every_slot_is_busy():
+    release = threading.Event()
+    seen = []
+
+    def upload(key, converted):
+        if key == "job-2":
+            time.sleep(0.2)
+            seen.append(len(converted))
+            release.set()
+        assert release.wait(10)
+
+    code, coordinator, converted = _background_run(5, upload, exit_when_empty=True)
+    assert seen == [3]
+    assert code == 0 and len(converted) == len(coordinator.completed) == 5
+
+
+def test_background_uploads_respect_max_jobs():
+    code, coordinator, converted = _background_run(
+        4, lambda key, converted: time.sleep(0.02), max_jobs=2
+    )
+    assert code == 0
+    assert len(converted) == len(coordinator.completed) == 2
+
+
+def test_failed_background_uploads_are_reported_and_stop_the_run():
+    def refuse(key, converted):
+        raise CoordinatorError("refused", status=403)
+
+    code, coordinator, converted = _background_run(20, refuse, exit_when_empty=True)
+    assert code == 1
+    assert len(converted) < 20
+    assert len(coordinator.failed) == len(converted) and not coordinator.completed
