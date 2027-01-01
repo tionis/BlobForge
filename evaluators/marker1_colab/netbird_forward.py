@@ -1,7 +1,7 @@
-"""Forward a local TCP port to one NetBird peer through NetBird's SOCKS5 proxy.
+"""Forward a local TCP port to one NetBird address through NetBird's SOCKS5 proxy.
 
 NetBird's netstack mode (no TUN device, as on Colab) offers only a SOCKS5
-proxy that takes peer IP addresses. The BlobForge worker speaks plain HTTPS,
+proxy that takes IP addresses, of peers or of routed network resources. The BlobForge worker speaks plain HTTPS,
 so the notebook points the coordinator's name at 127.0.0.1 in /etc/hosts and
 runs this forwarder. TLS stays end to end: the certificate is still checked
 against the real name.
@@ -23,7 +23,9 @@ async def _connect(peer: str, port: int, socks_port: int):
         writer.write(b"\x05\x01\x00")
         if await reader.readexactly(2) != b"\x05\x00":
             raise ConnectionError("SOCKS5 proxy wants authentication")
-        writer.write(b"\x05\x01\x00\x01" + ipaddress.IPv4Address(peer).packed + port.to_bytes(2, "big"))
+        address = ipaddress.ip_address(peer)
+        writer.write(b"\x05\x01\x00" + (b"\x04" if address.version == 6 else b"\x01")
+                     + address.packed + port.to_bytes(2, "big"))
         _version, status, _reserved, kind = await reader.readexactly(4)
         if status:
             raise ConnectionError(f"SOCKS5 connect to {peer}:{port} failed with status {status}")
@@ -64,7 +66,7 @@ async def serve(peer: str, port: int, socks_port: int, listen_port: int):
 
 
 async def _main(args) -> None:
-    server = await serve(args.peer, args.port, args.socks_port, args.listen_port)
+    server = await serve(str(args.peer), args.port, args.socks_port, args.listen_port)
     print(f"127.0.0.1:{args.listen_port} -> {args.peer}:{args.port}", flush=True)
     async with server:
         await server.serve_forever()
@@ -72,7 +74,7 @@ async def _main(args) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--peer", required=True, help="the peer's NetBird IPv4 address")
+    parser.add_argument("--peer", required=True, type=ipaddress.ip_address, help="IPv4 or IPv6 address to reach")
     parser.add_argument("--port", type=int, default=443)
     parser.add_argument("--socks-port", type=int, default=1080)
     parser.add_argument("--listen-port", type=int, default=443)
