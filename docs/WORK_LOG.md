@@ -4815,3 +4815,15 @@
   Debian Poppler 25.03.0 working through udocker. Regenerated the synthetic PDF
   (same SHA-256) to confirm that the two raster pages Marker left empty hold
   readable text; added a TODO to trace it.
+- Traced Marker's lost scanned pages to its layout-coverage check and added the
+  `-v3` Marker recipes, a `lost-text` diagnostic, a strict Poppler version
+  check for the pinned recipes, `recipe-worker --provider marker-cuda`,
+  `--max-jobs` and `--exit-when-empty`, and the coordinator's installation of
+  the CUDA recipe. A two-page PDF converted end to end on the CPU: `-v1` loses
+  the scanned page and reports it, `-cpu-v3` recovers its text with no
+  diagnostic; a normal two-page range was byte-identical with and without the
+  changed setting.
+- Added the Colab worker notebook with a preflight conversion and a forwarder
+  for NetBird's netstack mode. Poppler through udocker gave byte-identical
+  output to the native build. Not yet run on Colab. Eric chose NetBird access
+  for it.

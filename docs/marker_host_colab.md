@@ -65,10 +65,10 @@ Eric ran the notebook on an L4 (12 vCPUs, 53 GB RAM). The input was the
 - **OCR was not measured, and two pages lost their text.** The raster pages (15
   and 29) came out empty: no text, no image, no error. Text detection ran on
   0 pages, so Marker accepted both as having a good text layer. Their only text
-  layer is the digital footer. The likely cause is `LineBuilder`'s coverage
-  check, which passes a page whose layout is one large text block or only
-  pictures; this was not traced. Scanned pages with a digital header or footer
-  may therefore vanish silently from any Marker 1.10.2 recipe.
+  layer is the digital footer. The cause is `LineBuilder`'s coverage
+  check: traced since, it counts the footer blocks as covered text (see "The
+  `-v3` recipes" in `phase0_canonical_recipes.md`, which fix it). Scanned pages with a digital header or footer
+  therefore vanish silently from the `-v1` and `-v2` recipes.
 - The archive lacks `blobforge-commit.txt`, so the commit is not recorded in
   it. Package versions, device and the input's SHA-256 are as expected.
 
@@ -353,6 +353,30 @@ Steps for Eric:
 
 It uses no token, no real book and no Drive.
 
+## The worker notebook
+
+`evaluators/marker1_colab/colab_marker_worker.ipynb` runs
+`blobforge recipe-worker --provider marker-cuda --exit-when-empty` on a Colab
+L4 at a pinned commit.
+
+- **Poppler:** a `pdftotext` wrapper runs Debian 13's 25.03.0 through udocker.
+  Its `-bbox-layout` output is byte-identical to the native Debian build's on
+  the synthetic PDF.
+- **Network:** the coordinator is private (`blobforge.tionis.net`, NetBird
+  only). The notebook can join NetBird in netstack mode, which needs no TUN
+  device but offers only a SOCKS5 proxy for IP addresses.
+  `netbird_forward.py` bridges it: `/etc/hosts` points the coordinator's name
+  at 127.0.0.1, and the forwarder passes the TLS stream on unopened. Without a
+  setup key the notebook connects directly.
+- **Preflight:** `preflight.py` converts the synthetic PDF with the real recipe
+  and fails on lost text, before any job is claimed.
+- **Stopping:** interrupting the last cell sends SIGTERM, so the worker returns
+  the current job. Jobs do not resume: an interrupted book starts over, which
+  costs minutes on a GPU, not the hours it cost on a CPU.
+- **Cost:** the worker exits when the queue is empty, and after three
+  consecutive failures, and the notebook then releases the runtime only after a
+  clean finish.
+
 ## Recommendation
 
 1. **Run the benchmark once on an L4** (under 1 CU). It answers the two
@@ -376,10 +400,12 @@ It uses no token, no real book and no Drive.
 
 ## Decisions for Eric
 
+Eric chose consumer Colab for the backlog on 2027-01-01 (2). The worker
+notebook is described below.
+
 Answered on 2027-01-01: the books may go to any hosted provider but are never
 published (1); CUDA on sm80+ is the canonical device (3, see
-`phase0_canonical_recipes.md`); the notebook ran on an L4 (4). The choice of
-host (2) is open.
+`phase0_canonical_recipes.md`); the notebook ran on an L4 (4).
 
 1. **May the rulebooks leave your machines at all** (to Google, RunPod or
    Modal)? All of them, only some (then which; BlobForge would need a

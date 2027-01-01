@@ -38,10 +38,20 @@ The virtual environment is located at `.venv/` and should be activated automatic
 
 ## Findings
 
+- **2027-01-01:** The coordinator is private since 2026-10-10:
+  `https://blobforge.tionis.net`, reachable only from Tasadar, DucksNet and
+  NetBird. `blobforge.tionis.dev` has no address any more. The server image
+  ships no `evaluators/`, so coordinator code must not build an adapter runtime
+  that reads a lock file; load the packaged recipe JSON instead
+  (`load_known_recipe`). Worker transfer URLs use the request origin, so the
+  client keeps them on HTTPS itself.
+
 - **2027-01-01:** Marker 1.10.2 on a Colab L4 takes 0.69 s per page on the
   synthetic PDF, about 19x its CPU speed there, and repeats byte-identically.
   It silently returned nothing for two full-page raster text pages whose only
-  text layer was a digital footer, without running OCR. Check
+  text layer was a digital footer, without running OCR: footer blocks count as covered
+  text in its layout check. The `-v3` recipes exclude them, and the adapter
+  reports `lost-text` pages for every Marker recipe. Check
   for empty pages, never the page count alone. Heading levels are clustered
   over the converted page range, so compare runs over the same range only. See
   `docs/marker_host_colab.md`.

@@ -5,10 +5,13 @@
 - [x] Run `evaluators/marker1_colab/colab_marker_benchmark.ipynb` on a Colab L4
   (needs Eric's Google account) and record the measured seconds per page,
   the GPU/CPU Markdown comparison and the udocker Poppler probe.
-- [ ] Trace why Marker 1.10.2 returns nothing for a raster page with a digital
-  footer (synthetic pages 15 and 29), check the backlog for such pages, and
-  add a check that fails or flags them. Then measure OCR speed on the GPU.
-- [ ] Once Eric picks the GPU host (the books may go to any): build the GPU host (CUDA
+- [x] Trace why Marker 1.10.2 returns nothing for a raster page with a digital
+  footer (synthetic pages 15 and 29): fixed in `-v3`, and every Marker recipe now
+  reports `lost-text` pages with the artifact.
+- [ ] Run the Marker backlog from Colab (`colab_marker_worker.ipynb`): deploy the
+  coordinator with the `-v3` recipe, give Colab access to it, test 2-3 real
+  books, then move the 428 queued jobs to the recipe.
+- [ ] Superseded by the Colab worker unless it disappoints: build the GPU host (CUDA
   worker image, a GPU recipe pinned to one GPU class, `--provider marker-cuda`,
   backlog reassignment) or pick a CPU host.
 

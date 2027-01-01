@@ -4,8 +4,8 @@ Measures whether a Google Colab GPU is worth using as the host for BlobForge's
 Marker jobs. The findings and the decision it feeds are in
 `docs/marker_host_colab.md`.
 
-It converts a **synthetic** PDF only: no real book, no coordinator, no token.
-Nothing in this directory is a production recipe.
+The benchmark converts a **synthetic** PDF only: no real book, no coordinator,
+no token.
 
 | File | Purpose |
 | --- | --- |
@@ -13,6 +13,11 @@ Nothing in this directory is a production recipe.
 | `make_synthetic_pdf.py` | Writes a deterministic rulebook-like PDF: two columns, headings, lists, stat tables, sidebars, illustrations, and raster-only pages (meant to force OCR, but their digital footer makes Marker skip it). The default (`--pages 40`) gives 31 pages, 2 of them raster, `sha256:7c05d2cf…feee`. |
 | `bench_marker.py` | Times model load, a cold and a warm conversion (seconds per page, peak VRAM and RSS) with the production adapter's Marker settings, and compares GPU and CPU Markdown page by page. |
 | `colab_marker_benchmark.ipynb` | The Colab notebook that runs all of the above and, optionally, probes whether Poppler 25.03.0 can run in the Colab VM. |
+
+The worker that converts the real backlog is `colab_marker_worker.ipynb`, with
+`preflight.py` (a test conversion before any job is claimed) and
+`netbird_forward.py` (access to the private coordinator). See "The worker
+notebook" in `docs/marker_host_colab.md`.
 
 ## Running it
 
