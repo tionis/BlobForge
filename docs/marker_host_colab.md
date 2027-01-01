@@ -362,17 +362,21 @@ L4 at a pinned commit.
 - **Poppler:** a `pdftotext` wrapper runs Debian 13's 25.03.0 through udocker.
   Its `-bbox-layout` output is byte-identical to the native Debian build's on
   the synthetic PDF.
-- **Network:** the coordinator is private (`blobforge.tionis.net`, NetBird
-  only). The notebook can join NetBird in netstack mode, which needs no TUN
-  device but offers only a SOCKS5 proxy for IP addresses.
-  `netbird_forward.py` bridges it: `/etc/hosts` points the coordinator's name
-  at 127.0.0.1, and the forwarder passes the TLS stream on unopened. Without a
-  setup key the notebook connects directly.
+- **Network:** the worker uses `https://blobforge-worker.tionis.dev`, a public
+  name that Gandalf serves with only the 13 routes a worker needs; everything
+  else there is 404. Each needs the worker token or a signed link, except the
+  health check. It is temporary: `blobforge_public_worker_enabled` in Gandalf
+  turns it off once the backlog is done. Caddy cuts an upload that sends
+  nothing for 60 s and limits bodies to 500 MB.
+- **NetBird (fallback):** a setup key makes the notebook join NetBird in
+  netstack mode, as Colab has no TUN device, with `netbird_forward.py` bridging
+  its SOCKS5 proxy. It proved too slow: 103 KB/s in total directly over UDP to
+  the routing peers, however many streams, with a 20 MB upload cut short, and
+  650-990 KB/s with `NB_FORCE_RELAY=true`. The same VM reached Cloudflare at
+  39 MB/s.
 - **Preflight:** `preflight.py` converts the synthetic PDF with the real recipe
   and fails on lost text, before any job is claimed.
-- **Uploads:** NetBird's userspace client is slow from Colab (about 230 ms round
-  trip) and buffers the body, so the last byte is queued long before the
-  coordinator has it. The worker waits up to 10 minutes, retries three times,
+- **Uploads:** the worker waits up to 10 minutes, retries three times,
   and with `--background-uploads` converts the next book while up to three
   finished ones upload, each with its own lease.
 - **Stopping:** interrupting the last cell sends SIGTERM, so the worker returns

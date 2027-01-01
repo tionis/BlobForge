@@ -40,7 +40,9 @@ The virtual environment is located at `.venv/` and should be activated automatic
 
 - **2027-01-01:** The coordinator is private since 2026-10-10:
   `https://blobforge.tionis.net`, reachable only from Tasadar, DucksNet and
-  NetBird. `blobforge.tionis.dev` has no address any more. The server image
+  NetBird. `blobforge.tionis.dev` has no address any more. While the Colab
+  backlog runs, `https://blobforge-worker.tionis.dev` serves the worker routes
+  publicly and nothing else. The server image
   ships no `evaluators/`, so coordinator code must not build an adapter runtime
   that reads a lock file; load the packaged recipe JSON instead
   (`load_known_recipe`). Worker transfer URLs use the request origin, so the

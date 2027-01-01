@@ -4838,3 +4838,7 @@
 - Measured on Colab: about 100 KB/s through NetBird (5 MB in 48 s), and a 20 MB
   body ended early (499). Uploads now retry 499, 408 and 429. The forwarder
   carries three slow parallel 12 MB uploads intact in a local test.
+- NetBird's relay raised Colab uploads to 650-990 KB/s. Eric then chose a public
+  HTTPS name for the worker routes only, `blobforge-worker.tionis.dev` (Gandalf
+  7ef682f1). Checked from Enterprise: token accepted, other paths 404, a 40 MB
+  body in 0.6 s. Not yet used from Colab.
