@@ -4833,3 +4833,5 @@
   coordinator 67 s after the worker gave up: the NetBird client buffers the
   body, and the link (about 230 ms round trip) drains it slowly. The
   worker now retries uploads, waits longer and keeps the lease meanwhile.
+- Added `recipe-worker --background-uploads` (up to three parallel uploads while
+  the next job converts) and turned it on in the Colab notebook.

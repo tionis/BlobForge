@@ -370,6 +370,11 @@ L4 at a pinned commit.
   setup key the notebook connects directly.
 - **Preflight:** `preflight.py` converts the synthetic PDF with the real recipe
   and fails on lost text, before any job is claimed.
+- **Uploads:** NetBird's userspace client is slow from Colab (about 230 ms round
+  trip) and buffers the body, so the last byte is queued long before the
+  coordinator has it. The worker waits up to 10 minutes, retries three times,
+  and with `--background-uploads` converts the next book while up to three
+  finished ones upload, each with its own lease.
 - **Stopping:** interrupting the last cell sends SIGTERM, so the worker returns
   the current job. Jobs do not resume: an interrupted book starts over, which
   costs minutes on a GPU, not the hours it cost on a CPU.
