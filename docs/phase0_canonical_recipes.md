@@ -169,8 +169,15 @@ on a T4) and can emit different Markdown; see `marker_host_colab.md`. The recipe
 
 Environment variables can override every Surya/Marker setting above
 (`pydantic-settings`), and the worker image does not clear them. The Quadlet
-examples in `deploy/quadlet/` set none of them. **[verify]** that the
-deployed Marker worker unit (in Gandalf) sets none either.
+examples in `deploy/quadlet/` set none of them. Checked 2027-01-01: the
+deployed Gandalf role sets only `BLOBFORGE_COORDINATOR_URL`/`TOKEN`,
+`TMPDIR` and `UV_CACHE_DIR` (checked by the Gandalf agent); the image adds
+only cache paths (`XDG_CACHE_HOME`, `HF_HOME`, `TORCH_HOME`,
+`UV_CACHE_DIR`); and BlobForge itself adds nothing: the `-v1` recipe's
+adapter environment is empty and the runner passes the worker's environment
+through unchanged (`blobforge/converters/runner.py`, `_adapter_environment`).
+So `-v1` runs at the defaults today, but only because no one sets a variable;
+the `-v2` adapter pins the settings itself.
 
 Batch sizes, worker counts, compile flags and cache paths are
 performance-only and stay out of the recipe. **[guess]** `COMPILE_*` is
