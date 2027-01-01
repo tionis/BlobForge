@@ -23,13 +23,14 @@ from .converters import (
     probe_provider,
     run_converter,
 )
-from .coordinator_client import CoordinatorClient, CoordinatorTransferUnavailable
+from .coordinator_client import CoordinatorClient, CoordinatorError, CoordinatorTransferUnavailable
 from .recipe_runtime import AdapterRecipe
 from .reprocessing import ReprocessResult, reprocess_mdaf
 from .worker_schedule import WorkerSchedule
 
 logger = logging.getLogger(__name__)
 RECIPE_PRIORITIES = ("1_urgent", "2_high", "3_normal", "4_low")
+UPLOAD_RETRY_DELAYS = (5, 30, 120)
 
 
 @dataclass(frozen=True)
@@ -201,6 +202,25 @@ class RecipeWorker:
                 self.window_closed.set()
                 self.job_cancel.set()
                 return
+
+    def _upload(self, source_key: str, artifact: Path, lease: str) -> None:
+        """Retry a broken connection: the finished conversion is worth more than the wait."""
+        size = artifact.stat().st_size / 1e6
+        for delay in (*UPLOAD_RETRY_DELAYS, None):
+            started = time.monotonic()
+            try:
+                self.coordinator.upload_job_output(
+                    source_key, str(artifact), worker_id=self.worker_id, lease_token=lease
+                )
+                logger.info("Uploaded %.1f MB in %.0f s", size, time.monotonic() - started)
+                return
+            except CoordinatorError as exc:
+                if exc.status is not None and exc.status < 500:
+                    raise
+                logger.warning("Upload of %.1f MB broke after %.0f s: %s",
+                               size, time.monotonic() - started, exc)
+                if delay is None or self.stop_event.wait(delay):
+                    raise
 
     def _process_claimed(self, job: dict) -> JobOutcome:
         source_key = str(job["hash"])
@@ -405,12 +425,10 @@ class RecipeWorker:
                     lease_token=lease,
                     progress={"stage": "uploading"},
                 )
-                self.coordinator.upload_job_output(
-                    source_key,
-                    str(artifact),
-                    worker_id=self.worker_id,
-                    lease_token=lease,
-                )
+                with _LeaseHeartbeat(
+                    self.coordinator, job, self.worker_id, self.heartbeat_interval, "uploading"
+                ):
+                    self._upload(source_key, artifact, lease)
                 self.coordinator.complete(
                     source_key,
                     worker_id=self.worker_id,

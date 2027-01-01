@@ -11,7 +11,7 @@ from blobforge.converters import (
     ConverterRunResult,
     ProviderProbe,
 )
-from blobforge.coordinator_client import CoordinatorTransferUnavailable
+from blobforge.coordinator_client import CoordinatorError, CoordinatorTransferUnavailable
 from blobforge.recipe_runtime import (
     AdapterRecipe,
     datalab_wiki_v1_recipe,
@@ -591,3 +591,36 @@ def test_exit_when_empty_stops_on_repeated_failures_instead_of_pausing():
     code, coordinator = _finished_run(5, converter=fail, exit_when_empty=True)
     assert code == 1
     assert len(coordinator.failed) == 3
+
+
+@pytest.mark.parametrize("failures, status, uploads, published", [
+    (2, None, 3, True), (9, None, 4, False), (9, 409, 1, False),
+])
+def test_upload_retries_a_broken_connection_but_not_a_refusal(
+    monkeypatch, failures, status, uploads, published
+):
+    monkeypatch.setattr("blobforge.recipe_worker.UPLOAD_RETRY_DELAYS", (0, 0, 0))
+    attempts = []
+
+    class FlakyCoordinator(FakeCoordinator):
+        def upload_job_output(self, key, path, **kwargs):
+            attempts.append(Path(path).read_bytes())
+            if len(attempts) <= failures:
+                raise CoordinatorError("broken", status=status)
+
+    recipe = _recipe("marker", "application/pdf")
+    coordinator = FlakyCoordinator([_job("book", recipe, "application/pdf")])
+    conversions = []
+
+    def convert(command, source, output, **kwargs):
+        conversions.append(1)
+        Path(output).write_bytes(b"mdaf")
+        return SimpleNamespace(identity="blake3:" + "a" * 64, elapsed_seconds=1.0,
+                               diagnostics=(), provider_attempt=None)
+
+    worker = RecipeWorker(coordinator, [recipe], converter=convert)
+    worker.register()
+    worker.process_once()
+    assert attempts == [b"mdaf"] * uploads and len(conversions) == 1
+    assert bool(coordinator.completed) is published
+    assert bool(coordinator.failed) is not published

@@ -4827,3 +4827,7 @@
   for NetBird's netstack mode. Poppler through udocker gave byte-identical
   output to the native build. Not yet run on Colab. Eric chose NetBird access
   for it.
+- First Colab trial: two books converted, but their uploads broke on the NetBird
+  path (connection closed; no answer within 30 s). The server and the forwarder
+  each take 30 MB in under a second on their own; the cause is still open. The
+  worker now retries uploads, waits longer and keeps the lease meanwhile.

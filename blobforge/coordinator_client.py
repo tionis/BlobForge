@@ -17,6 +17,10 @@ from urllib.parse import urlencode, urlsplit
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 
+# Seconds without progress before an output upload is given up.
+UPLOAD_TIMEOUT = 300.0
+
+
 class CoordinatorError(RuntimeError):
     """Raised when the coordination API rejects or cannot complete a request."""
 
@@ -542,15 +546,17 @@ class CoordinatorClient:
             for name, value in headers.items():
                 connection.putheader(str(name), str(value))
             connection.endheaders()
+            # Megabytes may still be queued below us when the last send returns.
+            connection.sock.settimeout(max(self.timeout, UPLOAD_TIMEOUT))
             with open(local_path, "rb") as source:
-                while chunk := source.read(1024 * 1024):
+                while chunk := source.read(64 * 1024):
                     connection.send(chunk)
             response = connection.getresponse()
             detail = response.read(4096).decode("utf-8", errors="replace")
             if response.status < 200 or response.status >= 300:
                 raise CoordinatorError(f"Output upload failed ({response.status}): {detail or response.reason}", status=response.status)
         except (OSError, http.client.HTTPException) as exc:
-            raise CoordinatorError(f"Output upload failed: {exc}") from exc
+            raise CoordinatorTransferUnavailable(f"Output upload failed: {exc}") from exc
         finally:
             connection.close()
 
