@@ -38,6 +38,19 @@ The virtual environment is located at `.venv/` and should be activated automatic
 
 ## Findings
 
+- **2027-01-01:** The `-v2` Marker recipes pin what `-v1` left implicit.
+  Marker and Surya read every setting from the environment and from a
+  `local.env` that `find_dotenv` finds above the working directory, so the
+  adapter now sets each pinned setting in the environment before importing
+  them (unset ones are removed) and reads the loaded values back. Surya's
+  downloader checks only that the manifest's files exist, so each checkpoint
+  is pinned by a SHA-256 listing of its directory
+  (`blobforge/marker_checkpoints.py`, standard library only because the
+  adapter venv has no blake3). Recipes name their uv lock's BLAKE3, so a lock
+  bump needs a new recipe. CUDA sm80+ (bfloat16) is canonical; a T4 is
+  refused rather than silently falling back to float16. See
+  `docs/phase0_canonical_recipes.md`.
+
 - **2027-01-01:** Colab can run Marker 1.10.2 on a GPU, but not the current
   worker unchanged: its lock pins CPU torch, and Colab (Ubuntu 22.04, no
   container runtime) cannot provide Poppler 25.03.0, which conda-forge does not

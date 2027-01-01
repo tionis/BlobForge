@@ -74,6 +74,71 @@ def marker1_enriched_v1_recipe(
     )
 
 
+MARKER1_V2_PROJECTS = {"cuda": "marker1_cuda", "cpu": "marker1"}
+
+
+def marker1_enriched_v2_recipe(
+    device_class: str = "cuda", *, repository: str | Path | None = None
+) -> AdapterRecipe:
+    """Build a pinned Marker 1 ``-v2`` composite for one device class.
+
+    The extraction recipe pins every output-affecting setting, the checkpoint
+    and font checksums, and the adapter environment's uv lock by digest; the
+    adapter fails closed on a device or checkpoint mismatch. CUDA (sm80+,
+    bfloat16) is the canonical device class; CPU/float32 is a separate recipe.
+    """
+    if device_class not in MARKER1_V2_PROJECTS:
+        raise ValueError(f"unknown Marker 1 device class: {device_class}")
+    root = Path(repository or Path(__file__).resolve().parent.parent).resolve()
+    prefix = "" if device_class == "cuda" else f"{device_class}-"
+    recipes = root / "blobforge" / "recipes"
+    recipe = json.loads(
+        (recipes / f"marker-1.10.2-{prefix}enriched-v2.json").read_text(encoding="utf-8")
+    )
+    base = json.loads((recipes / recipe["base_recipe"]["path"]).read_text(encoding="utf-8"))
+    if blake3_bytes(canonical_json_bytes(base)) != recipe["base_recipe"]["digest"]:
+        raise ValueError("Marker 1 v2 extraction recipe does not match its digest")
+    if base["runtime"]["device_class"] != device_class:
+        raise ValueError("Marker 1 v2 extraction recipe names another device class")
+    project = root / "evaluators" / MARKER1_V2_PROJECTS[device_class]
+    lock = base["runtime"]["lock"]
+    if (root / lock["path"]).resolve() != project / "uv.lock":
+        raise ValueError("Marker 1 v2 recipe names another adapter lock")
+    if blake3_bytes((project / "uv.lock").read_bytes()) != lock["digest"]:
+        raise ValueError(
+            f"{lock['path']} does not match the digest its recipe pins; "
+            "a lock change needs a new recipe"
+        )
+    digest = blake3_bytes(canonical_json_bytes(recipe))
+    adapter = root / "evaluators" / "marker1" / "adapter.py"
+    return AdapterRecipe(
+        key=f"marker1-{prefix}enriched-v2",
+        backend="marker-pdf-enriched",
+        recipe=recipe,
+        recipe_digest=digest,
+        media_types=("application/pdf",),
+        artifact_type="mdaf/v1",
+        input_suffix=".pdf",
+        command=(
+            "uv", "run", "--frozen", "--project", str(project), "python", str(adapter),
+        ),
+        parameters={
+            "extract_images": True,
+            "marker_recipe": {
+                "parameters": base["parameters"],
+                "model": base["model"],
+                "runtime": base["runtime"],
+            },
+            "normalization_profile": "pdf-enrichment-v1",
+            "recipe_digest": digest,
+        },
+        environment={},
+        deployment_status="candidate",
+        input_kinds=("source",),
+        claim_unassigned=False,
+    )
+
+
 def mistral_wiki_v3_recipe(
     *,
     repository: str | Path | None = None,

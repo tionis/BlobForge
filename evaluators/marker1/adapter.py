@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from importlib.metadata import PackageNotFoundError, version
@@ -17,9 +18,7 @@ from blobforge.enrichment.align import (  # noqa: E402
     validate_alignment_publication,
 )
 from blobforge.enrichment.pdf import extract_pdf_evidence  # noqa: E402
-from marker.converters.pdf import PdfConverter
-from marker.models import create_model_dict
-from marker.output import text_from_rendered
+from blobforge.marker_checkpoints import verify_checkpoints, verify_file  # noqa: E402
 
 
 def _blobforge_version() -> str:
@@ -35,6 +34,82 @@ CONTRACT = "dev.tionis.blobforge.converter-bundle/v1"
 SEPARATOR = "<!-- blobforge-marker-page -->"
 PAGE_RE = re.compile(r"\{(\d+)\}" + re.escape(SEPARATOR))
 MARKDOWN_LINK_RE = re.compile(r"(!?\[[^\]]*\]\()([^\)\s]+)(\))")
+
+
+class HostMismatch(RuntimeError):
+    """The host cannot run the recipe's pinned device class."""
+
+
+def _setting_env(value) -> str:
+    if isinstance(value, (dict, list, bool)):
+        return json.dumps(value)
+    return str(value)
+
+
+def _apply_settings(settings: dict) -> None:
+    """Set every pinned Marker/Surya setting before either package is imported.
+
+    Both read their settings from the environment (pydantic-settings, which
+    also reads a ``local.env`` found above the working directory). Explicit
+    environment values win over that file; an unset (``None``) setting is
+    removed so nothing inherited can set it.
+    """
+    for name, value in settings.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = _setting_env(value)
+
+
+def _check_settings(loaded, pinned: dict, label: str) -> None:
+    for name, expected in pinned.items():
+        actual = getattr(loaded, name)
+        if isinstance(expected, str) and isinstance(actual, float):
+            matches = actual == float(expected)
+        else:
+            matches = actual == expected
+        if not matches:
+            raise HostMismatch(f"{label} setting {name} is {actual!r}, the recipe pins {expected!r}")
+
+
+def _check_device(runtime: dict) -> None:
+    import torch
+
+    device_class = runtime["device_class"]
+    if device_class == "cpu":
+        return
+    if device_class != "cuda" or not torch.cuda.is_available():
+        raise HostMismatch(f"the recipe needs device class {device_class}; no CUDA device is available")
+    gpu = runtime.get("gpu", {})
+    minimum = tuple(int(part) for part in gpu.get("min_compute_capability", "0.0").split("."))
+    capability = torch.cuda.get_device_capability()
+    if capability < minimum:
+        raise HostMismatch(
+            f"GPU compute capability {capability} is below the recipe's {minimum}"
+        )
+    if gpu.get("bf16_native") and not torch.cuda.is_bf16_supported(including_emulation=False):
+        raise HostMismatch("the recipe needs native bfloat16; this GPU would fall back to float16")
+
+
+def _pinned_models(recipe: dict) -> list[dict]:
+    model = recipe["model"]
+    return [
+        {
+            "provider": model["provider"],
+            "identifier": entry["path"],
+            "revision": entry["path"].rsplit("/", 1)[-1],
+            "checksum": entry["listing_digest"],
+            "resolution": "pinned",
+        }
+        for _role, entry in sorted(model["checkpoints"].items())
+    ] + [
+        {
+            "provider": model["provider"],
+            "identifier": model["font"]["name"],
+            "checksum": model["font"]["sha256"],
+            "resolution": "pinned",
+        }
+    ]
 
 
 def _extract_marker_meta(rendered) -> dict:
@@ -104,12 +179,41 @@ def main() -> int:
     assets.mkdir(parents=True)
     native.mkdir()
     parameters = request.get("parameters", {})
-    config = {
-        "paginate_output": True,
-        "page_separator": SEPARATOR,
-        "extract_images": bool(parameters.get("extract_images", True)),
-    }
-    rendered = PdfConverter(artifact_dict=create_model_dict(), config=config)(str(source))
+    # A marker_recipe (the -v2 extraction recipes) pins every output-affecting
+    # setting, the device class and the model checksums; without it the
+    # adapter keeps the v1 behaviour of Marker's defaults.
+    pinned = parameters.get("marker_recipe")
+    if pinned:
+        recipe_parameters = pinned["parameters"]
+        _apply_settings({**recipe_parameters["surya_settings"], **recipe_parameters["marker_settings"]})
+        config = {**recipe_parameters["marker_config"], "page_separator": SEPARATOR}
+        if not (config["paginate_output"] and config["extract_images"]):
+            raise ValueError("the adapter needs paginate_output and extract_images")
+    else:
+        config = {
+            "paginate_output": True,
+            "page_separator": SEPARATOR,
+            "extract_images": bool(parameters.get("extract_images", True)),
+        }
+    from marker.converters.pdf import PdfConverter
+    from marker.models import create_model_dict
+    from marker.output import text_from_rendered
+
+    if pinned:
+        from marker.settings import settings as marker_settings
+        from marker.util import download_font
+        from surya.settings import settings as surya_settings
+
+        _check_settings(surya_settings, recipe_parameters["surya_settings"], "Surya")
+        _check_settings(marker_settings, recipe_parameters["marker_settings"], "Marker")
+        _check_device(pinned["runtime"])
+        download_font()
+        verify_file(marker_settings.FONT_PATH, pinned["model"]["font"]["sha256"])
+        models = create_model_dict()
+        verify_checkpoints(surya_settings.MODEL_CACHE_DIR, pinned["model"]["checkpoints"])
+    else:
+        models = create_model_dict()
+    rendered = PdfConverter(artifact_dict=models, config=config)(str(source))
     markdown, _extension, images = text_from_rendered(rendered)
     markdown = _rewrite_assets(markdown, {Path(name).name for name in images})
     markdown, mappings = _strip_pages(markdown)
@@ -200,7 +304,7 @@ def main() -> int:
             {"name": "pdftotext", "version": evidence.extractor_version},
             {"name": "blobforge", "version": _blobforge_version()},
         ],
-        "models": [
+        "models": _pinned_models(pinned) if pinned else [
             {
                 "provider": "datalab",
                 "identifier": "marker-1.10.2-default-models",
@@ -212,7 +316,7 @@ def main() -> int:
             "normalization_profile": "pdf-enrichment-v1",
             "recipe_digest": parameters.get("recipe_digest"),
         },
-        "diagnostics": [
+        "diagnostics": [] if pinned else [
             {
                 "severity": "warning",
                 "code": "mutable-model-alias",

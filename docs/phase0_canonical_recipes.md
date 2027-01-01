@@ -254,6 +254,72 @@ the alignment side is identical. v1 artifacts stay valid and selectable. The
 1,377 legacy enrichment derivatives are untouched: they come from
 `pdf-enrichment/v1`, not this composite.
 
+## Packaged `-v2` recipes (2027-01-01)
+
+Following the decisions below, the `-v2` recipes are packaged in
+`blobforge/recipes/` and buildable with
+`blobforge.recipe_runtime.marker1_enriched_v2_recipe(device_class)`:
+
+```text
+marker-1.10.2-v2.json                 blake3:c2109b14dff0a16491c9cba96ad85b929a3cca70c378d16d685f9e608d0163c7  (CUDA extraction)
+marker-1.10.2-enriched-v2.json        blake3:953f45399736c153abe0f51903f5f6a81faf9e3ba4c0997337efce97fb6ad87f  (canonical composite)
+marker-1.10.2-cpu-v2.json             blake3:c389639dda5415d6fb3139e3a9570669bb7a72e61d8d565bf7c46b09b02842e0  (CPU extraction)
+marker-1.10.2-cpu-enriched-v2.json    blake3:cab7e55574b6c8beb5efe2c553622dc070f83b25b513f535d861049bb506cdee  (CPU composite)
+```
+
+What they pin, compared with the sketch above:
+
+- **Settings.** Every Marker option (`marker_config`) and every
+  output-affecting Surya/Marker setting (`surya_settings`, `marker_settings`)
+  is in the extraction recipe, including the checkpoint paths, the
+  detection, recognition, layout and table settings, PDF flattening,
+  `FOUNDATION_MODEL_QUANTIZE`, the unset `FOUNDATION_MAX_TOKENS` /
+  `FOUNDATION_CHUNK_SIZE`, and every `COMPILE_*` flag (off). The adapter
+  sets them in the environment before importing Marker, so inherited
+  variables and a stray `local.env` cannot change them, then reads the loaded
+  settings back and fails on any difference. The pinned values equal the
+  Marker 1.10.2 / Surya 0.17.1 defaults (checked in the CPU adapter
+  environment), so `-cpu-v2` should reproduce `-v1` output on CPU.
+- **Device.** `runtime.device_class` is `cuda` (CUDA 12.8, torch
+  2.10.0+cu128; foundation bfloat16, the other models float16; compute
+  capability 8.0 or higher with native bfloat16) or `cpu` (torch 2.10.0+cpu,
+  float32). The adapter refuses a host without that device class, and a GPU
+  without native bfloat16 (a T4), instead of letting Surya fall back to
+  float16.
+- **Checkpoints and font.** Each checkpoint is pinned by the SHA-256 of a
+  BlobForge listing (`dev.tionis.blobforge.checkpoint-listing/v1`) of every
+  file in its downloaded directory, `manifest.json` included, with each
+  file's SHA-256 and size. The listings behind the digests are in
+  `evaluators/marker1/checkpoints.json`, computed by
+  `scripts/marker_checkpoint_digests.py` from a single streamed download.
+  SHA-256, not the BLAKE3 the sketch used, because the adapter environment
+  has no blake3 and must verify without BlobForge's dependencies
+  (`blobforge/marker_checkpoints.py` is standard-library only). After the
+  models load and before converting, the adapter verifies every checkpoint
+  directory and the font and fails closed on a missing, extra or changed
+  file. MDAF provenance records each checkpoint as a `pinned` model with its
+  listing digest as checksum, and the `mutable-model-alias` warning is gone.
+- **Lock.** The extraction recipe names its adapter lock and the lock's
+  BLAKE3: `evaluators/marker1_cuda/uv.lock` for CUDA (the Colab evaluation
+  lock without `reportlab`, every shared package at the CPU lock's version)
+  and `evaluators/marker1/uv.lock` for CPU. The runtime builder refuses a
+  lock that does not match, and runs the adapter with `uv run --frozen`.
+- **Base images.** All three Containerfiles pin
+  `python:3.12-slim-trixie` and `ghcr.io/astral-sh/uv:0.14.0` by digest.
+
+Still implicit, marked for review:
+
+- **[guess]** Batch sizes stay unpinned as performance-only. On a GPU,
+  batching can change float results slightly (the Unlimited-OCR-2 SGLang
+  finding); if the Phase 3 repeat runs on one GPU class are not stable,
+  pin the batch sizes in a `-v3`.
+- **[guess]** The attention implementation Transformers picks on CUDA (SDPA
+  by default) is not pinned.
+- The `-v2` recipes are packaged with deployment status `candidate` and are
+  not installed in the coordinator or the worker image: there is no CUDA
+  worker image yet, and the current worker keeps `-v1`. Installing them is a
+  deployment step, not part of Phase 0.
+
 ## Decisions (approved by Eric, 2027-01-01)
 
 1. **Enrichment-only:** `pdf-enrichment-v1.json` is the canonical
@@ -274,5 +340,4 @@ the alignment side is identical. v1 artifacts stay valid and selectable. The
 6. **Marker 2 and Docling** stay Phase 2 evaluation candidates; neither is a
    canonical recipe now.
 
-The preparation of `-v2` (checkpoint digests, explicit settings, pinned
-images, lock digest) is tracked in `TODO.md`.
+The resulting recipes are described in "Packaged `-v2` recipes" above.

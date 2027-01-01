@@ -4788,3 +4788,14 @@
   to; Debian 13, so Poppler stays 25.03.0) and
   `ghcr.io/astral-sh/uv:0.14.0@sha256:63f07325…` (the image `latest` pointed
   to). The build output is unchanged; an update is now an explicit commit.
+- Packaged the `-v2` Marker recipes (`marker-1.10.2-v2.json` and
+  `-enriched-v2.json` for CUDA sm80+/bfloat16, `-cpu-v2.json` and
+  `-cpu-enriched-v2.json` for CPU/float32) with every output-affecting
+  setting, the checkpoint and font checksums, the device class and the lock
+  digest; `marker1_enriched_v2_recipe()` builds them and refuses a changed
+  lock. New `evaluators/marker1_cuda/` lock (the Colab lock without
+  reportlab). The adapter's v2 mode sets the settings before importing Marker,
+  reads them back, checks the device, and verifies font and checkpoints before
+  converting; v1 behaviour is unchanged. Checked in the CPU adapter
+  environment that the pinned values parse back equal and equal the
+  defaults. Not installed in the coordinator or worker. No conversion run.
