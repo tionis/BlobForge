@@ -48,7 +48,12 @@ async def _pump(reader, writer) -> None:
 
 
 async def serve(peer: str, port: int, socks_port: int, listen_port: int):
+    running = set()
+
     async def handle(reader, writer):
+        # asyncio keeps only weak references to tasks.
+        running.add(task := asyncio.current_task())
+        task.add_done_callback(running.discard)
         remote = None
         try:
             upstream, remote = await _connect(peer, port, socks_port)

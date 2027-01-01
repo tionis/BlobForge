@@ -4835,3 +4835,6 @@
   worker now retries uploads, waits longer and keeps the lease meanwhile.
 - Added `recipe-worker --background-uploads` (up to three parallel uploads while
   the next job converts) and turned it on in the Colab notebook.
+- Measured on Colab: about 100 KB/s through NetBird (5 MB in 48 s), and a 20 MB
+  body ended early (499). Uploads now retry 499, 408 and 429. The forwarder
+  carries three slow parallel 12 MB uploads intact in a local test.

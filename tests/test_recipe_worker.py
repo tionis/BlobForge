@@ -595,7 +595,7 @@ def test_exit_when_empty_stops_on_repeated_failures_instead_of_pausing():
 
 
 @pytest.mark.parametrize("failures, status, uploads, published", [
-    (2, None, 3, True), (9, None, 4, False), (9, 409, 1, False),
+    (2, None, 3, True), (1, 499, 2, True), (1, 502, 2, True), (9, None, 4, False), (9, 409, 1, False),
 ])
 def test_upload_retries_a_broken_connection_but_not_a_refusal(
     monkeypatch, failures, status, uploads, published

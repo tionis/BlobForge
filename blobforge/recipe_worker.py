@@ -34,6 +34,9 @@ logger = logging.getLogger(__name__)
 RECIPE_PRIORITIES = ("1_urgent", "2_high", "3_normal", "4_low")
 UPLOAD_RETRY_DELAYS = (5, 30, 120)
 BACKGROUND_UPLOADS = 3
+# Answers that mean the transfer broke: timeouts, throttling, and the 499 a
+# proxy gives when the body ends early.
+RETRIED_UPLOAD_STATUSES = {408, 429, 499}
 
 
 @dataclass(frozen=True)
@@ -226,7 +229,11 @@ class RecipeWorker:
                 logger.info("Uploaded %.1f MB in %.0f s", size, time.monotonic() - started)
                 return
             except CoordinatorError as exc:
-                if exc.status is not None and exc.status < 500:
+                if (
+                    exc.status is not None
+                    and exc.status < 500
+                    and exc.status not in RETRIED_UPLOAD_STATUSES
+                ):
                     raise
                 logger.warning("Upload of %.1f MB broke after %.0f s: %s",
                                size, time.monotonic() - started, exc)
