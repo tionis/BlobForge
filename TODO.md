@@ -120,13 +120,13 @@ view; detailed research tasks remain in the sections below.
   `pdf-enrichment-v1` unchanged, and the composite becomes
   `marker-1.10.2-enriched-v2` (CUDA sm80+, bfloat16), with CPU/float32 under
   its own recipe ID. Tick once `-v2` is installed:
-  - [ ] Record checksummed Surya checkpoint and font digests (one model
-    download, no conversion).
+  - [x] Record checksummed Surya checkpoint and font digests (one model
+    download, no conversion): `evaluators/marker1/checkpoints.json`.
   - [ ] Pass every output-affecting Marker/Surya setting explicitly and fail
     closed on a device or checkpoint mismatch.
   - [ ] Name the adapter's uv lock digest in the recipe.
-  - [ ] Pin `python:3.12-slim` and the `uv` image by digest in the worker
-    image.
+  - [x] Pin `python:3.12-slim` and the `uv` image by digest in the worker
+    image (and the hosted-worker and server images, which share the bases).
 - [ ] Select and label the hard-page adjudication set from the frozen
   43-rulebook corpus; record API rights and retain a hidden holdout.
   Method approved by Eric 2027-01-01: `docs/phase0_adjudication_set.md`.

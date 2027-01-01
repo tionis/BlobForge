@@ -4783,3 +4783,8 @@
   every file in the downloaded directory (manifest included) with its own
   SHA-256; SHA-256 rather than BLAKE3 because the adapter's environment has
   no blake3.
+- Pinned the base images of all three Containerfiles by digest:
+  `python:3.12-slim-trixie@sha256:df5f432e…` (the image `3.12-slim` pointed
+  to; Debian 13, so Poppler stays 25.03.0) and
+  `ghcr.io/astral-sh/uv:0.14.0@sha256:63f07325…` (the image `latest` pointed
+  to). The build output is unchanged; an update is now an explicit commit.
